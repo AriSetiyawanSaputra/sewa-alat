@@ -1,0 +1,90 @@
+<?php
+
+use App\Http\Controllers\Admin\BarangController;
+use App\Http\Controllers\Admin\KategoriController;
+use App\Http\Controllers\Admin\LaporanController;
+use App\Http\Controllers\Admin\LogAktivitasController;
+use App\Http\Controllers\Admin\StikerQrController;
+use App\Http\Controllers\Admin\UnitBarangController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Penyewa\KatalogController;
+use App\Http\Controllers\Penyewa\PenyewaanController;
+use App\Http\Controllers\Petugas\AntreanPenyewaanController;
+use App\Http\Controllers\Petugas\PengembalianController;
+use App\Http\Controllers\Petugas\ScannerController;
+use App\Http\Controllers\Petugas\StockOpnameController;
+use App\Http\Controllers\PublicCatalogController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [PublicCatalogController::class, 'index'])->name('home');
+
+Route::middleware(['auth', 'verified', 'role:admin,petugas,penyewa'])->group(function () {
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+});
+
+Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
+    Route::get('users', [UserController::class, 'index'])->name('admin.users.index');
+    Route::post('users', [UserController::class, 'store'])->name('admin.users.store');
+    Route::put('users/{user}', [UserController::class, 'update'])->name('admin.users.update');
+    Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('admin.users.toggle-active');
+    Route::delete('users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
+
+    Route::get('kategori', [KategoriController::class, 'index'])->name('admin.kategori.index');
+    Route::post('kategori', [KategoriController::class, 'store'])->name('admin.kategori.store');
+    Route::put('kategori/{kategori}', [KategoriController::class, 'update'])->name('admin.kategori.update');
+    Route::delete('kategori/{kategori}', [KategoriController::class, 'destroy'])->name('admin.kategori.destroy');
+
+    Route::get('barang', [BarangController::class, 'index'])->name('admin.barang.index');
+    Route::post('barang', [BarangController::class, 'store'])->name('admin.barang.store');
+    Route::put('barang/{barang}', [BarangController::class, 'update'])->name('admin.barang.update');
+    Route::delete('barang/{barang}', [BarangController::class, 'destroy'])->name('admin.barang.destroy');
+
+    Route::get('unit-barang', [UnitBarangController::class, 'index'])->name('admin.unit-barang.index');
+    Route::post('unit-barang', [UnitBarangController::class, 'store'])->name('admin.unit-barang.store');
+    Route::put('unit-barang/{unitBarang}', [UnitBarangController::class, 'update'])->name('admin.unit-barang.update');
+    Route::delete('unit-barang/{unitBarang}', [UnitBarangController::class, 'destroy'])->name('admin.unit-barang.destroy');
+
+    Route::get('cetak-stiker', [StikerQrController::class, 'index'])->name('admin.cetak-stiker.index');
+    Route::get('cetak-stiker/export', [StikerQrController::class, 'exportPdf'])->name('admin.cetak-stiker.export');
+
+    Route::get('laporan', [LaporanController::class, 'index'])->name('admin.laporan.index');
+    Route::get('laporan/pendapatan-sewa', [LaporanController::class, 'pendapatanSewa'])->name('admin.laporan.pendapatan-sewa');
+    Route::get('laporan/denda', [LaporanController::class, 'denda'])->name('admin.laporan.denda');
+    Route::get('laporan/inventaris-aset', [LaporanController::class, 'inventarisAset'])->name('admin.laporan.inventaris-aset');
+    Route::get('laporan/berita-acara-opname/{stockOpname}', [LaporanController::class, 'beritaAcaraOpname'])->name('admin.laporan.berita-acara-opname');
+
+    Route::get('log-aktivitas', [LogAktivitasController::class, 'index'])->name('admin.log-aktivitas.index');
+});
+
+Route::middleware(['auth', 'verified', 'role:petugas'])->group(function () {
+    Route::get('antrean-penyewaan', [AntreanPenyewaanController::class, 'index'])->name('petugas.antrean.index');
+    Route::get('antrean-penyewaan/{penyewaan}', [AntreanPenyewaanController::class, 'show'])->name('petugas.antrean.show');
+    Route::post('antrean-penyewaan/{penyewaan}/approve', [AntreanPenyewaanController::class, 'approve'])->name('petugas.antrean.approve');
+    Route::post('antrean-penyewaan/{penyewaan}/reject', [AntreanPenyewaanController::class, 'reject'])->name('petugas.antrean.reject');
+    Route::patch('antrean-penyewaan/{penyewaan}/payment', [AntreanPenyewaanController::class, 'updatePayment'])->name('petugas.antrean.payment');
+
+    Route::get('pengembalian', [PengembalianController::class, 'index'])->name('petugas.pengembalian.index');
+    Route::get('pengembalian/{penyewaan}', [PengembalianController::class, 'show'])->name('petugas.pengembalian.show');
+    Route::post('pengembalian/{penyewaan}', [PengembalianController::class, 'store'])->name('petugas.pengembalian.store');
+    Route::patch('pengembalian/{pengembalian}/lunas-denda', [PengembalianController::class, 'markFinePaid'])->name('petugas.pengembalian.lunas-denda');
+
+    Route::get('scanner', [ScannerController::class, 'index'])->name('petugas.scanner.index');
+    Route::get('petugas/unit-lookup/{kode_aset}', [ScannerController::class, 'lookup'])->name('petugas.unit-lookup');
+
+    Route::get('stock-opname', [StockOpnameController::class, 'index'])->name('petugas.stock-opname.index');
+    Route::post('stock-opname', [StockOpnameController::class, 'store'])->name('petugas.stock-opname.store');
+    Route::get('stock-opname/{stockOpname}', [StockOpnameController::class, 'show'])->name('petugas.stock-opname.show');
+    Route::post('stock-opname/{stockOpname}/sync', [StockOpnameController::class, 'sync'])->name('petugas.stock-opname.sync');
+    Route::post('stock-opname/{stockOpname}/finalize', [StockOpnameController::class, 'finalize'])->name('petugas.stock-opname.finalize');
+    Route::get('stock-opname/{stockOpname}/pdf', [StockOpnameController::class, 'exportPdf'])->name('petugas.stock-opname.pdf');
+});
+
+Route::middleware(['auth', 'verified', 'role:penyewa'])->group(function () {
+    Route::get('katalog', [KatalogController::class, 'index'])->name('penyewa.katalog.index');
+    Route::get('penyewaan-saya', [PenyewaanController::class, 'index'])->name('penyewa.penyewaan.index');
+    Route::get('ajukan-sewa', [PenyewaanController::class, 'create'])->name('penyewa.penyewaan.create');
+    Route::post('ajukan-sewa', [PenyewaanController::class, 'store'])->name('penyewa.penyewaan.store');
+});
+
+require __DIR__.'/settings.php';
