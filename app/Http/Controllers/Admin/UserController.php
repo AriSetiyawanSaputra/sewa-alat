@@ -27,6 +27,7 @@ class UserController extends Controller
         $search = trim((string) $request->string('search'));
         $role = trim((string) $request->string('role'));
         $status = trim((string) $request->string('status'));
+        $kycStatus = trim((string) $request->string('kyc_status'));
 
         $users = User::query()
             ->when($search !== '', function ($query) use ($search): void {
@@ -35,12 +36,18 @@ class UserController extends Controller
                         ->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
                         ->orWhere('nik_identitas', 'like', "%{$search}%")
-                        ->orWhere('no_hp', 'like', "%{$search}%");
+                        ->orWhere('no_hp', 'like', "%{$search}%")
+                        ->orWhere('no_whatsapp', 'like', "%{$search}%");
                 });
             })
             ->when(in_array($role, ['admin', 'petugas', 'penyewa'], true), fn ($q) => $q->where('role', $role))
-            ->when($status === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($status === 'active', fn ($q) => $q->where('is_active', true)->where('is_blacklisted', false))
             ->when($status === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($status === 'blacklisted', fn ($q) => $q->where('is_blacklisted', true))
+            ->when(
+                in_array($kycStatus, ['belum_lengkap', 'menunggu_verifikasi', 'terverifikasi', 'ditolak'], true),
+                fn ($q) => $q->where('kyc_status', $kycStatus),
+            )
             ->orderByDesc('created_at')
             ->paginate(10)
             ->withQueryString()
@@ -51,17 +58,27 @@ class UserController extends Controller
                 'nik_identitas' => $user->nik_identitas,
                 'role' => $user->role,
                 'no_hp' => $user->no_hp,
+                'no_whatsapp' => $user->no_whatsapp,
                 'alamat' => $user->alamat,
+                'kyc_status' => $user->kyc_status ?? 'belum_lengkap',
+                'kyc_catatan' => $user->kyc_catatan,
+                'has_kyc_foto' => is_string($user->kyc_foto_path) && $user->kyc_foto_path !== '',
                 'is_active' => $user->is_active,
+                'is_blacklisted' => (bool) $user->is_blacklisted,
+                'blacklist_alasan' => $user->blacklist_alasan,
+                'suspended_at' => $user->suspended_at?->toISOString(),
                 'created_at' => $user->created_at?->toISOString(),
             ]);
 
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
+            'kycPendingCount' => User::query()->where('kyc_status', 'menunggu_verifikasi')->count(),
+            'blacklistedCount' => User::query()->where('is_blacklisted', true)->count(),
             'filters' => [
                 'search' => $search,
                 'role' => $role,
                 'status' => $status,
+                'kyc_status' => $kycStatus,
             ],
         ]);
     }

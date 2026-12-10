@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int $stok_total
  * @property int $stok_tersedia
  * @property string|null $deskripsi
+ * @property array<int, string>|null $kelengkapan_standar
  * @property string|null $foto
  * @property-read string|null $foto_url
  * @property Carbon|null $created_at
@@ -50,6 +51,7 @@ class Barang extends Model
         'stok_total',
         'stok_tersedia',
         'deskripsi',
+        'kelengkapan_standar',
         'foto',
     ];
 
@@ -64,6 +66,7 @@ class Barang extends Model
             'denda_per_hari' => 'decimal:2',
             'stok_total' => 'integer',
             'stok_tersedia' => 'integer',
+            'kelengkapan_standar' => 'array',
         ];
     }
 

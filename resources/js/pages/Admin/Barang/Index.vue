@@ -60,6 +60,7 @@ type BarangRow = {
     stok_total: number;
     stok_tersedia: number;
     deskripsi: string | null;
+    kelengkapan_standar?: string[] | null;
     foto: string | null;
     foto_url: string | null;
     unit_barang_count: number;
@@ -159,9 +160,27 @@ const form = useForm({
     stok_total: 0,
     stok_tersedia: 0,
     deskripsi: '',
+    kelengkapan_standar: [] as string[],
     foto: null as File | null,
     hapus_foto: false,
 });
+
+const newChecklistItem = ref('');
+
+function addChecklistItem(): void {
+    const label = newChecklistItem.value.trim();
+    if (!label) {
+        return;
+    }
+    if (!form.kelengkapan_standar.includes(label)) {
+        form.kelengkapan_standar.push(label);
+    }
+    newChecklistItem.value = '';
+}
+
+function removeChecklistItem(indexToRemove: number): void {
+    form.kelengkapan_standar.splice(indexToRemove, 1);
+}
 
 function openCreateModal(): void {
     revokeLocalBlob();
@@ -175,6 +194,8 @@ function openCreateModal(): void {
     form.denda_per_hari = '5000';
     form.stok_total = 0;
     form.stok_tersedia = 0;
+    form.kelengkapan_standar = [];
+    newChecklistItem.value = '';
     form.foto = null;
     form.hapus_foto = false;
     isFormOpen.value = true;
@@ -194,6 +215,10 @@ function openEditModal(barang: BarangRow): void {
     form.stok_total = barang.stok_total;
     form.stok_tersedia = barang.stok_tersedia;
     form.deskripsi = barang.deskripsi ?? '';
+    form.kelengkapan_standar = Array.isArray(barang.kelengkapan_standar)
+        ? [...barang.kelengkapan_standar]
+        : [];
+    newChecklistItem.value = '';
     form.foto = null;
     form.hapus_foto = false;
     previewPhotoUrl.value = barang.foto_url;
@@ -1120,6 +1145,56 @@ function categoryIcon(kode?: string | null) {
                         class="flex min-h-16 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
                     />
                     <InputError :message="form.errors.deskripsi" />
+                </div>
+
+                <!-- Checklist Kelengkapan Standar (Fase 2B) -->
+                <div
+                    class="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                >
+                    <Label for="barang-kelengkapan">
+                        Checklist Kelengkapan Standar (Inspeksi Before–After)
+                    </Label>
+                    <p class="text-xs text-slate-500">
+                        Tambahkan item kelengkapan standar (contoh: Bodi Utama,
+                        Baterai, Charger, Tutup Lensa, Tas) untuk diperiksa
+                        petugas saat serah terima &amp; pengembalian.
+                    </p>
+                    <div class="flex gap-2">
+                        <Input
+                            id="barang-kelengkapan"
+                            v-model="newChecklistItem"
+                            placeholder="Contoh: Charger Original"
+                            class="bg-white"
+                            @keydown.enter.prevent="addChecklistItem"
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="shrink-0 border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
+                            @click="addChecklistItem"
+                        >
+                            Tambah
+                        </Button>
+                    </div>
+                    <div
+                        v-if="form.kelengkapan_standar.length > 0"
+                        class="flex flex-wrap gap-1.5 pt-1"
+                    >
+                        <span
+                            v-for="(item, idx) in form.kelengkapan_standar"
+                            :key="`${item}-${idx}`"
+                            class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+                        >
+                            <span>{{ item }}</span>
+                            <button
+                                type="button"
+                                class="text-slate-400 hover:text-rose-600"
+                                @click="removeChecklistItem(idx)"
+                            >
+                                &times;
+                            </button>
+                        </span>
+                    </div>
                 </div>
 
                 <DialogFooter class="pt-2">

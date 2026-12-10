@@ -14,6 +14,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import FlashToast from '@/components/FlashToast.vue';
+import NotificationBell from '@/components/shared/NotificationBell.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -141,6 +142,8 @@ watch(
                         <FileText class="size-4" />
                         <span class="hidden sm:inline">Laporan</span>
                     </Link>
+
+                    <NotificationBell />
 
                     <DropdownMenu v-if="user">
                         <DropdownMenuTrigger :as-child="true">

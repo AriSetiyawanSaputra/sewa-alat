@@ -4,7 +4,10 @@ import {
     AlertTriangle,
     ArrowLeft,
     Calendar,
+    Camera,
     CheckCircle2,
+    ClipboardCheck,
+    MessageCircle,
     PackageCheck,
     User as UserIcon,
 } from '@lucide/vue';
@@ -23,6 +26,15 @@ import { formatTanggal } from '@/utils/format';
 
 type KondisiFisik = 'baik' | 'rusak ringan' | 'rusak berat';
 
+type InspeksiRecord = {
+    id: number;
+    tipe: 'serah_terima' | 'pengembalian';
+    checklist_kelengkapan: { item: string; ada: boolean }[] | null;
+    kondisi: string;
+    catatan: string | null;
+    foto_url: string | null;
+};
+
 type BorrowedUnit = {
     id: number;
     id_unit: number;
@@ -33,7 +45,12 @@ type BorrowedUnit = {
         nomor_seri: string | null;
         lokasi_gudang: string;
         kode_rak: string | null;
+        barang?: {
+            nama_barang: string;
+            kelengkapan_standar?: string[] | null;
+        } | null;
     } | null;
+    inspeksi_before?: InspeksiRecord | null;
 };
 
 type PenyewaanForReturn = {
@@ -51,6 +68,7 @@ type PenyewaanForReturn = {
         | 'ditahan'
         | 'dikembalikan'
         | 'dipotong_denda';
+    wa_reminder_url?: string | null;
     penyewa: {
         name: string;
         no_hp: string | null;
@@ -59,6 +77,7 @@ type PenyewaanForReturn = {
         nama_barang: string;
         tipe_pelabelan: 'unit' | 'boks' | 'bendera';
         denda_per_hari: string;
+        kelengkapan_standar?: string[] | null;
     } | null;
     items?: {
         id: number;
@@ -88,6 +107,36 @@ const verifiedUnitIds = ref<number[]>([]);
 const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
 const scanFeedbackMessage = ref<string | null>(null);
 
+const DEFAULT_CHECKLIST = [
+    'Bodi Utama',
+    'Baterai / Power',
+    'Charger / Kabel',
+    'Tas / Case',
+];
+
+function buildInitialChecklist(
+    u: BorrowedUnit,
+): { item: string; ada: boolean }[] {
+    if (
+        Array.isArray(u.inspeksi_before?.checklist_kelengkapan) &&
+        u.inspeksi_before.checklist_kelengkapan.length > 0
+    ) {
+        return u.inspeksi_before.checklist_kelengkapan.map((ck) => ({
+            item: ck.item,
+            ada: ck.ada,
+        }));
+    }
+    const std =
+        u.unit?.barang?.kelengkapan_standar ??
+        props.penyewaan.barang?.kelengkapan_standar;
+    if (Array.isArray(std) && std.length > 0) {
+        return std.map((item) => ({ item, ada: true }));
+    }
+    return DEFAULT_CHECKLIST.map((item) => ({ item, ada: true }));
+}
+
+const afterPhotoPreviews = ref<Record<number, string>>({});
+
 const form = useForm({
     tgl_kembali: props.today,
     status_denda: 'belum_lunas' as 'belum_lunas' | 'lunas',
@@ -100,6 +149,8 @@ const form = useForm({
         | 'ditahan'
         | 'dikembalikan'
         | 'dipotong_denda',
+    denda_kerusakan: 0,
+    keterangan_denda_kerusakan: '',
     catatan_pengembalian: '',
     units: props.penyewaan.units.map((u) => ({
         id_unit: u.id_unit,
@@ -108,8 +159,27 @@ const form = useForm({
         kondisi_kembali: 'baik' as KondisiFisik,
         is_hilang: false,
         catatan_unit: '',
+        checklist: buildInitialChecklist(u),
+        foto: null as File | null,
+        before_foto_url: u.inspeksi_before?.foto_url ?? null,
     })),
 });
+
+function handleAfterPhotoChange(
+    unitRow: (typeof form.units)[number],
+    event: Event,
+): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    if (afterPhotoPreviews.value[unitRow.id_unit]) {
+        URL.revokeObjectURL(afterPhotoPreviews.value[unitRow.id_unit]);
+        delete afterPhotoPreviews.value[unitRow.id_unit];
+    }
+    unitRow.foto = file;
+    if (file) {
+        afterPhotoPreviews.value[unitRow.id_unit] = URL.createObjectURL(file);
+    }
+}
 
 function selectCondition(
     unitRow: (typeof form.units)[number],
@@ -181,8 +251,32 @@ const estimasiDenda = computed<number>(() => {
     return hariTerlambat.value * props.penyewaan.jumlah_sewa * rate;
 });
 
+const totalDendaGabungan = computed<number>(
+    () => estimasiDenda.value + Math.max(0, Number(form.denda_kerusakan || 0)),
+);
+
+const potonganDeposit = computed<number>(() => {
+    if (form.status_deposit !== 'dipotong_denda') {
+        return 0;
+    }
+    return Math.min(
+        Number(props.penyewaan.nominal_deposit ?? 0),
+        totalDendaGabungan.value,
+    );
+});
+
+const totalTagihanAkhir = computed<number>(() =>
+    Math.max(
+        0,
+        Number(props.penyewaan.total_biaya_sewa) +
+            totalDendaGabungan.value -
+            potonganDeposit.value,
+    ),
+);
+
 function submitReturn(): void {
     form.post(store.url(props.penyewaan.id_penyewaan), {
+        forceFormData: true,
         preserveScroll: true,
     });
 }
@@ -246,6 +340,21 @@ function submitReturn(): void {
                             : 'Belum Bayar'
                     "
                 />
+            </div>
+
+            <div
+                v-if="penyewaan.wa_reminder_url"
+                class="mt-3 border-t border-slate-100 pt-3"
+            >
+                <a
+                    :href="penyewaan.wa_reminder_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                >
+                    <MessageCircle class="size-4" />
+                    Kirim Pengingat WA ke Penyewa
+                </a>
             </div>
         </section>
 
@@ -385,6 +494,89 @@ function submitReturn(): void {
                         </button>
                     </div>
 
+                    <!-- Checklist Kelengkapan After & Foto Bukti Kerusakan -->
+                    <div
+                        class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3"
+                    >
+                        <p
+                            class="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 uppercase"
+                        >
+                            <ClipboardCheck class="size-3.5" />
+                            Checklist Kelengkapan Kembali (After)
+                        </p>
+                        <div class="flex flex-wrap gap-1.5">
+                            <label
+                                v-for="(ck, cIdx) in u.checklist"
+                                :key="`${u.id_unit}-after-ck-${cIdx}`"
+                                class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition"
+                                :class="
+                                    ck.ada
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                        : 'border-rose-200 bg-rose-50 text-rose-700'
+                                "
+                            >
+                                <input
+                                    v-model="ck.ada"
+                                    type="checkbox"
+                                    class="size-3.5 accent-blue-600"
+                                />
+                                <span>{{ ck.item }}</span>
+                            </label>
+                        </div>
+
+                        <label
+                            class="flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-300 bg-blue-50/50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
+                        >
+                            <Camera class="size-3.5" />
+                            <span>{{
+                                u.foto
+                                    ? `Ganti Foto After (${u.foto.name})`
+                                    : 'Ambil / Unggah Foto Kondisi Kembali (Opsional)'
+                            }}</span>
+                            <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                capture="environment"
+                                class="sr-only"
+                                @change="handleAfterPhotoChange(u, $event)"
+                            />
+                        </label>
+
+                        <div
+                            v-if="
+                                u.before_foto_url ||
+                                afterPhotoPreviews[u.id_unit]
+                            "
+                            class="grid grid-cols-2 gap-2 pt-1"
+                        >
+                            <div v-if="u.before_foto_url" class="space-y-1">
+                                <span
+                                    class="text-[10px] font-semibold text-slate-500 uppercase"
+                                    >Foto Before</span
+                                >
+                                <img
+                                    :src="u.before_foto_url"
+                                    alt="Foto Before"
+                                    class="max-h-24 w-full rounded-lg border border-slate-200 object-cover"
+                                />
+                            </div>
+                            <div
+                                v-if="afterPhotoPreviews[u.id_unit]"
+                                class="space-y-1"
+                            >
+                                <span
+                                    class="text-[10px] font-semibold text-blue-700 uppercase"
+                                    >Foto After</span
+                                >
+                                <img
+                                    :src="afterPhotoPreviews[u.id_unit]"
+                                    alt="Foto After"
+                                    class="max-h-24 w-full rounded-lg border border-blue-200 object-cover"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
                     <Input
                         v-model="u.catatan_unit"
                         placeholder="Catatan kerusakan/kelengkapan (opsional)"
@@ -480,15 +672,106 @@ function submitReturn(): void {
                                 : 'border-emerald-200/80'
                         "
                     >
-                        <span class="text-sm font-bold">Total Denda</span>
+                        <span class="text-sm font-bold"
+                            >Denda Keterlambatan</span
+                        >
                         <span class="text-xl font-bold">
                             <CurrencyText :amount="estimasiDenda" />
                         </span>
                     </div>
                 </div>
 
+                <!-- Biaya Kerusakan / Kehilangan (Terpisah dari Denda Telat) -->
+                <div
+                    class="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5"
+                >
+                    <div class="grid gap-1.5">
+                        <Label
+                            for="denda-kerusakan"
+                            class="text-xs font-bold text-slate-800"
+                        >
+                            Biaya Denda Kerusakan / Kehilangan (Rp, Opsional)
+                        </Label>
+                        <Input
+                            id="denda-kerusakan"
+                            v-model.number="form.denda_kerusakan"
+                            type="number"
+                            min="0"
+                            step="5000"
+                            placeholder="0"
+                            class="min-h-[42px] bg-white font-mono tabular-nums"
+                        />
+                        <InputError :message="form.errors.denda_kerusakan" />
+                    </div>
+                    <div
+                        v-if="Number(form.denda_kerusakan || 0) > 0"
+                        class="grid gap-1.5"
+                    >
+                        <Label
+                            for="ket-kerusakan"
+                            class="text-xs font-semibold text-slate-700"
+                        >
+                            Keterangan Kerusakan / Item Hilang
+                        </Label>
+                        <Input
+                            id="ket-kerusakan"
+                            v-model="form.keterangan_denda_kerusakan"
+                            placeholder="Contoh: Tutup lensa hilang & baret pada bodi"
+                            class="min-h-[40px] bg-white text-xs"
+                        />
+                        <InputError
+                            :message="form.errors.keterangan_denda_kerusakan"
+                        />
+                    </div>
+                </div>
+
+                <!-- Ringkasan Total Tagihan Akhir -->
+                <div
+                    class="space-y-1.5 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 text-xs"
+                >
+                    <div class="flex justify-between text-slate-600">
+                        <span>Biaya Sewa</span>
+                        <CurrencyText
+                            :amount="penyewaan.total_biaya_sewa"
+                            class="font-semibold text-slate-900"
+                        />
+                    </div>
+                    <div class="flex justify-between text-slate-600">
+                        <span>Denda Keterlambatan</span>
+                        <CurrencyText
+                            :amount="estimasiDenda"
+                            class="font-semibold text-slate-900"
+                        />
+                    </div>
+                    <div class="flex justify-between text-slate-600">
+                        <span>Denda Kerusakan / Kehilangan</span>
+                        <CurrencyText
+                            :amount="form.denda_kerusakan || 0"
+                            class="font-semibold text-rose-700"
+                        />
+                    </div>
+                    <div
+                        v-if="potonganDeposit > 0"
+                        class="flex justify-between text-emerald-700"
+                    >
+                        <span>Potongan Deposit Jaminan</span>
+                        <span class="font-semibold">
+                            - <CurrencyText :amount="potonganDeposit" />
+                        </span>
+                    </div>
+                    <div
+                        class="flex items-baseline justify-between border-t border-blue-200 pt-2 text-sm font-bold text-blue-900"
+                    >
+                        <span>Total Tagihan Akhir</span>
+                        <CurrencyText
+                            :amount="totalTagihanAkhir"
+                            class="text-lg"
+                        />
+                    </div>
+                </div>
+
                 <!-- Fine Settlement Controls -->
-                <div v-if="estimasiDenda > 0" class="grid gap-2">
+                <div v-if="totalDendaGabungan > 0" class="grid gap-2">
                     <Label class="text-xs font-semibold">
                         Status Pelunasan Denda
                     </Label>

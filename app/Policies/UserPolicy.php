@@ -30,4 +30,19 @@ class UserPolicy
     {
         return $user->isAdmin() && $user->id !== $model->id;
     }
+
+    public function viewKyc(User $user, User $model): bool
+    {
+        return $user->isAdmin() || $user->isPetugas() || $user->id === $model->id;
+    }
+
+    public function reviewKyc(User $user, User $model): bool
+    {
+        return ($user->isAdmin() || $user->isPetugas()) && $user->id !== $model->id;
+    }
+
+    public function manageBlacklist(User $user, User $model): bool
+    {
+        return $user->isAdmin() && $user->id !== $model->id && ! $model->isAdmin();
+    }
 }

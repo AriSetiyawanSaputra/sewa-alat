@@ -13,6 +13,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $tgl_kembali
  * @property int $hari_terlambat
  * @property string $total_denda
+ * @property string $denda_kerusakan
+ * @property string|null $keterangan_denda_kerusakan
  * @property string $status_denda
  * @property string|null $catatan_pengembalian
  * @property Carbon|null $created_at
@@ -30,6 +32,8 @@ class Pengembalian extends Model
         'tgl_kembali',
         'hari_terlambat',
         'total_denda',
+        'denda_kerusakan',
+        'keterangan_denda_kerusakan',
         'status_denda',
         'catatan_pengembalian',
     ];
@@ -45,6 +49,7 @@ class Pengembalian extends Model
             'tgl_kembali' => 'date',
             'hari_terlambat' => 'integer',
             'total_denda' => 'decimal:2',
+            'denda_kerusakan' => 'decimal:2',
         ];
     }
 

@@ -391,6 +391,41 @@ function submit(): void {
             </Button>
         </div>
 
+        <!-- Blacklist Warning -->
+        <div
+            v-if="
+                page.props.auth.user?.is_blacklisted ||
+                (form.errors as Record<string, string>).blacklist
+            "
+            class="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-700"
+        >
+            <AlertCircle class="mt-0.5 size-4 shrink-0 text-rose-600" />
+            <span>
+                {{
+                    (form.errors as Record<string, string>).blacklist ||
+                    `Akun Anda sedang ditangguhkan / masuk daftar hitam (${page.props.auth.user?.blacklist_alasan || 'hubungi admin'}) sehingga tidak dapat mengajukan penyewaan baru.`
+                }}
+            </span>
+        </div>
+
+        <!-- KYC Required Warning -->
+        <div
+            v-if="
+                (appSettings?.require_kyc_for_rental &&
+                    page.props.auth.user?.kyc_status !== 'terverifikasi') ||
+                (form.errors as Record<string, string>).kyc
+            "
+            class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-800"
+        >
+            <AlertCircle class="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <span>
+                {{
+                    (form.errors as Record<string, string>).kyc ||
+                    'Toko mewajibkan verifikasi identitas (KYC) berstatus Terverifikasi sebelum checkout. Lengkapi KYC pada halaman Profil Anda.'
+                }}
+            </span>
+        </div>
+
         <!-- Quota Reached Warning -->
         <div
             v-if="quotaReached"

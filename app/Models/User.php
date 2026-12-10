@@ -24,8 +24,15 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $password
  * @property string $role
  * @property string|null $no_hp
+ * @property string|null $no_whatsapp
  * @property string|null $alamat
+ * @property string|null $kyc_foto_path
+ * @property string $kyc_status
+ * @property string|null $kyc_catatan
  * @property bool $is_active
+ * @property bool $is_blacklisted
+ * @property string|null $blacklist_alasan
+ * @property Carbon|null $suspended_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -33,7 +40,23 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'nik_identitas', 'password', 'role', 'no_hp', 'alamat', 'is_active'])]
+#[Fillable([
+    'name',
+    'email',
+    'nik_identitas',
+    'password',
+    'role',
+    'no_hp',
+    'no_whatsapp',
+    'alamat',
+    'kyc_foto_path',
+    'kyc_status',
+    'kyc_catatan',
+    'is_active',
+    'is_blacklisted',
+    'blacklist_alasan',
+    'suspended_at',
+])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -48,6 +71,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected $attributes = [
         'role' => 'penyewa',
         'is_active' => true,
+        'kyc_status' => 'belum_lengkap',
+        'is_blacklisted' => false,
     ];
 
     /**
@@ -61,6 +86,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'is_blacklisted' => 'boolean',
+            'suspended_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
         ];
     }
@@ -78,6 +105,23 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function isPenyewa(): bool
     {
         return $this->role === 'penyewa';
+    }
+
+    public function isKycVerified(): bool
+    {
+        return $this->kyc_status === 'terverifikasi';
+    }
+
+    public function isBlacklisted(): bool
+    {
+        return (bool) $this->is_blacklisted;
+    }
+
+    public function effectiveWhatsapp(): ?string
+    {
+        $raw = $this->no_whatsapp ?: $this->no_hp;
+
+        return is_string($raw) && trim($raw) !== '' ? trim($raw) : null;
     }
 
     /**

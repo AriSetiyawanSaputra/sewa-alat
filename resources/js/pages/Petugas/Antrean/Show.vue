@@ -3,10 +3,13 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Calendar,
+    Camera,
     CheckCircle2,
+    ClipboardCheck,
     CreditCard,
     ExternalLink,
     FileText,
+    MessageCircle,
     PackageCheck,
     Phone,
     Plus,
@@ -37,13 +40,33 @@ import { Label } from '@/components/ui/label';
 import { unitLookup } from '@/routes/petugas';
 import { approve, index, payment, reject } from '@/routes/petugas/antrean';
 import { show as pengembalianShow } from '@/routes/petugas/pengembalian';
-import { buktiBayar as privateBuktiBayar } from '@/routes/private-files';
+import {
+    buktiBayar as privateBuktiBayar,
+    kyc as privateKycRoute,
+} from '@/routes/private-files';
+import { review as reviewKycRoute } from '@/routes/kyc';
 import { show as strukShow } from '@/routes/struk';
 import {
     deposit as updateDepositRoute,
     verifikasiBayar,
 } from '@/routes/transaksi';
 import { formatTanggal } from '@/utils/format';
+
+type InspeksiRecord = {
+    id: number;
+    tipe: 'serah_terima' | 'pengembalian';
+    checklist_kelengkapan: { item: string; ada: boolean }[] | null;
+    kondisi: string;
+    catatan: string | null;
+    foto_url: string | null;
+};
+
+type BeforeInspectionDraft = {
+    checklist: { item: string; ada: boolean }[];
+    catatan: string;
+    foto: File | null;
+    previewUrl: string | null;
+};
 
 type AvailableUnit = {
     id_unit: number;
@@ -56,6 +79,7 @@ type AvailableUnit = {
     barang?: {
         id_barang: number;
         nama_barang: string;
+        kelengkapan_standar?: string[] | null;
     } | null;
 };
 
@@ -105,12 +129,20 @@ type PenyewaanDetail = {
     status: 'menunggu' | 'disetujui' | 'dikembalikan' | 'ditolak';
     keperluan: string;
     catatan_penolakan: string | null;
+    denda_kerusakan?: string;
+    wa_reminder_url?: string | null;
     penyewa: {
+        id: number;
         name: string;
         email: string;
         no_hp: string | null;
+        no_whatsapp?: string | null;
         nik_identitas: string | null;
         alamat: string | null;
+        kyc_status?: string;
+        kyc_catatan?: string | null;
+        has_kyc_foto?: boolean;
+        is_blacklisted?: boolean;
     } | null;
     barang: {
         id_barang: number;
@@ -118,6 +150,7 @@ type PenyewaanDetail = {
         merk_model: string | null;
         tipe_pelabelan: 'unit' | 'boks' | 'bendera';
         stok_tersedia: number;
+        kelengkapan_standar?: string[] | null;
         kategori: {
             kode_kategori: string;
             kode_warna: string;
@@ -134,12 +167,16 @@ type PenyewaanDetail = {
             lokasi_gudang: string;
             kode_rak: string | null;
         } | null;
+        inspeksi_before?: InspeksiRecord | null;
+        inspeksi_after?: InspeksiRecord | null;
     }[];
     pengembalian?: {
         id_pengembalian: number;
         tgl_kembali: string;
         hari_terlambat: number;
         total_denda: string;
+        denda_kerusakan?: string;
+        keterangan_denda_kerusakan?: string | null;
         status_denda: 'tidak_ada' | 'belum_lunas' | 'lunas';
         catatan_pengembalian: string | null;
     } | null;
@@ -158,7 +195,76 @@ defineOptions({
 
 const scannerRef = ref<InstanceType<typeof QrScanner> | null>(null);
 const scannedUnits = ref<AvailableUnit[]>([]);
+const inspectionDrafts = ref<Record<number, BeforeInspectionDraft>>({});
 const isLookingUp = ref(false);
+
+const DEFAULT_CHECKLIST = [
+    'Bodi Utama',
+    'Baterai / Power',
+    'Charger / Kabel',
+    'Tas / Case',
+];
+
+function getKelengkapanForBarang(barangId: number): string[] {
+    const availMatch = props.availableUnits.find(
+        (u) => u.id_barang === barangId,
+    );
+    const fromAvail = availMatch?.barang?.kelengkapan_standar;
+    if (Array.isArray(fromAvail) && fromAvail.length > 0) {
+        return fromAvail;
+    }
+    if (
+        props.penyewaan.barang?.id_barang === barangId &&
+        Array.isArray(props.penyewaan.barang.kelengkapan_standar) &&
+        props.penyewaan.barang.kelengkapan_standar.length > 0
+    ) {
+        return props.penyewaan.barang.kelengkapan_standar;
+    }
+    return DEFAULT_CHECKLIST;
+}
+
+function ensureInspectionDraft(unit: AvailableUnit): void {
+    if (inspectionDrafts.value[unit.id_unit]) {
+        return;
+    }
+    inspectionDrafts.value[unit.id_unit] = {
+        checklist: getKelengkapanForBarang(unit.id_barang).map((item) => ({
+            item,
+            ada: true,
+        })),
+        catatan: '',
+        foto: null,
+        previewUrl: null,
+    };
+}
+
+function handleBeforePhotoChange(idUnit: number, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    const draft = inspectionDrafts.value[idUnit];
+    if (!draft) {
+        return;
+    }
+    if (draft.previewUrl) {
+        URL.revokeObjectURL(draft.previewUrl);
+        draft.previewUrl = null;
+    }
+    draft.foto = file;
+    if (file) {
+        draft.previewUrl = URL.createObjectURL(file);
+    }
+}
+
+function quickApproveKyc(): void {
+    if (!props.penyewaan.penyewa?.id) {
+        return;
+    }
+    router.post(
+        reviewKycRoute.url(props.penyewaan.penyewa.id),
+        { keputusan: 'terverifikasi' },
+        { preserveScroll: true },
+    );
+}
 const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
 const scanFeedbackMessage = ref<string | null>(null);
 
@@ -309,18 +415,17 @@ async function handleScanCode(kodeAset: string): Promise<void> {
             return;
         }
 
-        scannedUnits.value = [
-            ...scannedUnits.value,
-            {
-                id_unit: data.unit.id_unit,
-                id_barang: data.unit.id_barang,
-                kode_aset: data.unit.kode_aset,
-                nomor_seri: data.unit.nomor_seri,
-                lokasi_gudang: data.unit.lokasi_gudang,
-                kode_rak: data.unit.kode_rak,
-                kondisi_fisik: data.unit.kondisi_fisik,
-            },
-        ];
+        const addedUnit: AvailableUnit = {
+            id_unit: data.unit.id_unit,
+            id_barang: data.unit.id_barang,
+            kode_aset: data.unit.kode_aset,
+            nomor_seri: data.unit.nomor_seri,
+            lokasi_gudang: data.unit.lokasi_gudang,
+            kode_rak: data.unit.kode_rak,
+            kondisi_fisik: data.unit.kondisi_fisik,
+        };
+        scannedUnits.value = [...scannedUnits.value, addedUnit];
+        ensureInspectionDraft(addedUnit);
         const okMsg = `${kodeAset} berhasil ditambahkan ke daftar serah terima.`;
         setFeedback('success', okMsg);
         toast.success(okMsg);
@@ -355,6 +460,7 @@ function quickAddAvailableUnit(unit: AvailableUnit): void {
     }
 
     scannedUnits.value = [...scannedUnits.value, unit];
+    ensureInspectionDraft(unit);
     scannerRef.value?.playSuccessFeedback();
     const okMsg = `${unit.kode_aset} ditambahkan ke serah terima.`;
     setFeedback('success', okMsg);
@@ -373,6 +479,13 @@ const approveForm = useForm({
         | 'ktp_sim'
         | 'deposit_uang',
     nominal_deposit: Number(props.penyewaan.nominal_deposit ?? 0),
+    inspeksi: [] as {
+        id_unit: number;
+        checklist: { item: string; ada: boolean }[];
+        kondisi: string;
+        catatan: string;
+        foto: File | null;
+    }[],
 });
 
 const isRejectProofOpen = ref(false);
@@ -427,7 +540,18 @@ function saveDeposit(): void {
 
 function submitApprove(): void {
     approveForm.unit_ids = scannedUnits.value.map((u) => u.id_unit);
+    approveForm.inspeksi = scannedUnits.value.map((u) => {
+        const draft = inspectionDrafts.value[u.id_unit];
+        return {
+            id_unit: u.id_unit,
+            checklist: draft?.checklist ?? [],
+            kondisi: u.kondisi_fisik,
+            catatan: draft?.catatan ?? '',
+            foto: draft?.foto ?? null,
+        };
+    });
     approveForm.post(approve.url(props.penyewaan.id_penyewaan), {
+        forceFormData: true,
         preserveScroll: true,
     });
 }
@@ -753,31 +877,104 @@ function togglePaymentStatus(): void {
                     <div
                         v-for="u in scannedUnits"
                         :key="u.id_unit"
-                        class="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5"
+                        class="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5"
                     >
-                        <div class="min-w-0 space-y-1">
-                            <AssetCodeTag
-                                :code="u.kode_aset"
-                                :color-hex="
-                                    penyewaan.barang?.kategori?.kode_warna
-                                "
-                            />
-                            <p class="truncate text-xs text-slate-600">
-                                {{ u.lokasi_gudang }}
-                                {{ u.kode_rak ? `· ${u.kode_rak}` : '' }} ·
-                                {{ u.kondisi_fisik }}
-                            </p>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0 space-y-1">
+                                <AssetCodeTag
+                                    :code="u.kode_aset"
+                                    :color-hex="
+                                        penyewaan.barang?.kategori?.kode_warna
+                                    "
+                                />
+                                <p class="truncate text-xs text-slate-600">
+                                    {{ u.lokasi_gudang }}
+                                    {{ u.kode_rak ? `· ${u.kode_rak}` : '' }} ·
+                                    {{ u.kondisi_fisik }}
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                class="size-10 shrink-0 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                                aria-label="Hapus unit dari serah terima"
+                                @click="removeScannedUnit(u.id_unit)"
+                            >
+                                <Trash2 class="size-4" />
+                            </Button>
                         </div>
-                        <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            class="size-10 shrink-0 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
-                            aria-label="Hapus unit dari serah terima"
-                            @click="removeScannedUnit(u.id_unit)"
+
+                        <!-- Before-Handover Checklist & Optional Photo -->
+                        <div
+                            v-if="inspectionDrafts[u.id_unit]"
+                            class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3"
                         >
-                            <Trash2 class="size-4" />
-                        </Button>
+                            <p
+                                class="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 uppercase"
+                            >
+                                <ClipboardCheck class="size-3.5" />
+                                Inspeksi Serah Terima (Before)
+                            </p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <label
+                                    v-for="(ck, cIdx) in inspectionDrafts[
+                                        u.id_unit
+                                    ].checklist"
+                                    :key="`${u.id_unit}-ck-${cIdx}`"
+                                    class="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition"
+                                    :class="
+                                        ck.ada
+                                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                            : 'border-slate-200 bg-slate-50 text-slate-500'
+                                    "
+                                >
+                                    <input
+                                        v-model="ck.ada"
+                                        type="checkbox"
+                                        class="size-3.5 accent-blue-600"
+                                    />
+                                    <span>{{ ck.item }}</span>
+                                </label>
+                            </div>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <Input
+                                    v-model="
+                                        inspectionDrafts[u.id_unit].catatan
+                                    "
+                                    placeholder="Catatan kondisi awal (opsional)"
+                                    class="min-h-[38px] bg-slate-50 text-xs"
+                                />
+                                <label
+                                    class="flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-blue-300 bg-blue-50/50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
+                                >
+                                    <Camera class="size-3.5" />
+                                    <span>{{
+                                        inspectionDrafts[u.id_unit].foto
+                                            ? 'Ganti Foto Before'
+                                            : 'Ambil / Unggah Foto'
+                                    }}</span>
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        capture="environment"
+                                        class="sr-only"
+                                        @change="
+                                            handleBeforePhotoChange(
+                                                u.id_unit,
+                                                $event,
+                                            )
+                                        "
+                                    />
+                                </label>
+                            </div>
+                            <img
+                                v-if="inspectionDrafts[u.id_unit].previewUrl"
+                                :src="inspectionDrafts[u.id_unit].previewUrl!"
+                                alt="Pratinjau foto serah terima"
+                                class="max-h-28 rounded-lg border border-slate-200 object-cover"
+                            />
+                        </div>
                     </div>
                     <p
                         v-if="scannedUnits.length === 0"
@@ -1004,6 +1201,48 @@ function togglePaymentStatus(): void {
                 </Button>
             </div>
 
+            <!-- 1-Click WhatsApp Reminder & KYC Status -->
+            <div
+                v-if="
+                    penyewaan.wa_reminder_url ||
+                    penyewaan.penyewa?.kyc_status === 'menunggu_verifikasi'
+                "
+                class="flex flex-wrap gap-2"
+            >
+                <a
+                    v-if="penyewaan.wa_reminder_url"
+                    :href="penyewaan.wa_reminder_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+                >
+                    <MessageCircle class="size-4" />
+                    Kirim Pengingat WA ke Penyewa
+                </a>
+                <a
+                    v-if="
+                        penyewaan.penyewa?.has_kyc_foto && penyewaan.penyewa?.id
+                    "
+                    :href="privateKycRoute.url(penyewaan.penyewa.id)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                >
+                    <ExternalLink class="size-3.5" />
+                    Lihat KTP KYC
+                </a>
+                <Button
+                    v-if="
+                        penyewaan.penyewa?.kyc_status === 'menunggu_verifikasi'
+                    "
+                    type="button"
+                    class="min-h-[44px] rounded-xl bg-blue-600 text-xs font-bold text-white hover:bg-blue-700"
+                    @click="quickApproveKyc"
+                >
+                    Verifikasi KYC
+                </Button>
+            </div>
+
             <!-- Deposit Management Card for Active Loan -->
             <section
                 class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
@@ -1161,6 +1400,102 @@ function togglePaymentStatus(): void {
                             :amount="penyewaan.pengembalian.total_denda"
                         />
                     </span>
+                </div>
+                <div
+                    v-if="
+                        Number(penyewaan.pengembalian.denda_kerusakan ?? 0) > 0
+                    "
+                    class="flex items-center justify-between"
+                >
+                    <span class="text-slate-500">Denda Kerusakan / Hilang</span>
+                    <span class="font-bold text-rose-700">
+                        <CurrencyText
+                            :amount="
+                                penyewaan.pengembalian.denda_kerusakan ?? 0
+                            "
+                        />
+                    </span>
+                </div>
+                <p
+                    v-if="penyewaan.pengembalian.keterangan_denda_kerusakan"
+                    class="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-800"
+                >
+                    Ket. Kerusakan:
+                    {{ penyewaan.pengembalian.keterangan_denda_kerusakan }}
+                </p>
+            </section>
+
+            <!-- Side-by-Side Before vs After Inspection Photos -->
+            <section
+                v-if="
+                    penyewaan.units.some(
+                        (u) => u.inspeksi_before || u.inspeksi_after,
+                    )
+                "
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="text-sm font-bold text-slate-900">
+                    Perbandingan Inspeksi Before &ndash; After
+                </h2>
+                <div
+                    v-for="u in penyewaan.units.filter(
+                        (row) => row.inspeksi_before || row.inspeksi_after,
+                    )"
+                    :key="`ba-${u.id}`"
+                    class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs sm:grid-cols-2"
+                >
+                    <div class="space-y-1.5">
+                        <p class="font-bold text-blue-700">
+                            Before · {{ u.unit?.kode_aset ?? '-' }}
+                        </p>
+                        <template v-if="u.inspeksi_before">
+                            <p class="text-slate-600">
+                                Kondisi:
+                                <strong class="capitalize">{{
+                                    u.inspeksi_before.kondisi
+                                }}</strong>
+                            </p>
+                            <p
+                                v-if="u.inspeksi_before.catatan"
+                                class="text-slate-500"
+                            >
+                                {{ u.inspeksi_before.catatan }}
+                            </p>
+                            <img
+                                v-if="u.inspeksi_before.foto_url"
+                                :src="u.inspeksi_before.foto_url"
+                                alt="Foto Before"
+                                class="max-h-36 w-full rounded-lg border border-slate-200 object-cover"
+                            />
+                        </template>
+                        <p v-else class="text-slate-400 italic">-</p>
+                    </div>
+                    <div class="space-y-1.5">
+                        <p class="font-bold text-emerald-700">
+                            After · {{ u.unit?.kode_aset ?? '-' }}
+                        </p>
+                        <template v-if="u.inspeksi_after">
+                            <p class="text-slate-600">
+                                Kondisi:
+                                <strong class="capitalize">{{
+                                    u.inspeksi_after.kondisi
+                                }}</strong>
+                            </p>
+                            <p
+                                v-if="u.inspeksi_after.catatan"
+                                class="text-slate-500"
+                            >
+                                {{ u.inspeksi_after.catatan }}
+                            </p>
+                            <img
+                                v-if="u.inspeksi_after.foto_url"
+                                :src="u.inspeksi_after.foto_url"
+                                alt="Foto After"
+                                class="max-h-36 w-full rounded-lg border border-slate-200 object-cover"
+                            />
+                        </template>
+                        <p v-else class="text-slate-400 italic">-</p>
+                    </div>
                 </div>
             </section>
 

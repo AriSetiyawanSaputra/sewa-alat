@@ -44,6 +44,7 @@ const form = useForm({
     nomor_rekening: props.settings.nomor_rekening,
     atas_nama_rekening: props.settings.atas_nama_rekening,
     max_active_rentals: props.settings.max_active_rentals,
+    require_kyc_for_rental: Boolean(props.settings.require_kyc_for_rental),
     footer_struk: props.settings.footer_struk,
     logo_toko: null as File | null,
     qris_image: null as File | null,
@@ -452,6 +453,29 @@ function submit(): void {
                             Disetujui) secara bersamaan.
                         </p>
                         <InputError :message="form.errors.max_active_rentals" />
+                    </div>
+
+                    <div
+                        class="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                    >
+                        <div class="space-y-1">
+                            <Label
+                                for="require-kyc"
+                                class="text-sm font-semibold text-slate-900"
+                            >
+                                Wajib Verifikasi KYC Sebelum Checkout
+                            </Label>
+                            <p class="text-xs text-slate-500">
+                                Jika diaktifkan, penyewa wajib berstatus KYC
+                                Terverifikasi untuk mengajukan transaksi baru.
+                            </p>
+                        </div>
+                        <input
+                            id="require-kyc"
+                            v-model="form.require_kyc_for_rental"
+                            type="checkbox"
+                            class="mt-1 size-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
                     </div>
                 </div>
 

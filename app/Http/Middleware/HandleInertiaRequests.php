@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\NotificationService;
 use App\Services\SettingService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -50,13 +51,22 @@ class HandleInertiaRequests extends Middleware
                     'nik_identitas' => $user->nik_identitas,
                     'role' => $user->role,
                     'no_hp' => $user->no_hp,
+                    'no_whatsapp' => $user->no_whatsapp,
                     'alamat' => $user->alamat,
+                    'kyc_status' => $user->kyc_status ?? 'belum_lengkap',
+                    'kyc_catatan' => $user->kyc_catatan,
+                    'has_kyc_foto' => is_string($user->kyc_foto_path) && $user->kyc_foto_path !== '',
                     'is_active' => $user->is_active,
+                    'is_blacklisted' => (bool) $user->is_blacklisted,
+                    'blacklist_alasan' => $user->blacklist_alasan,
                     'email_verified_at' => $user->email_verified_at,
                     'created_at' => $user->created_at,
                     'updated_at' => $user->updated_at,
                 ] : null,
             ],
+            'notifications' => fn () => $user !== null
+                ? app(NotificationService::class)->summaryForUser($user)
+                : ['unread_count' => 0, 'items' => []],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

@@ -10,14 +10,19 @@ class PengembalianObserver
 {
     public function created(Pengembalian $pengembalian): void
     {
+        $kerusakanNote = (float) $pengembalian->denda_kerusakan > 0
+            ? sprintf(', denda kerusakan Rp %s', number_format((float) $pengembalian->denda_kerusakan, 0, ',', '.'))
+            : '';
+
         $this->record(
             aksi: 'PENGEMBALIAN_ALAT',
             pengembalian: $pengembalian,
             deskripsi: sprintf(
-                'Pengembalian transaksi #%d dicatat (terlambat %d hari, denda Rp %s, status denda: %s).',
+                'Pengembalian transaksi #%d dicatat (terlambat %d hari, denda telat Rp %s%s, status denda: %s).',
                 $pengembalian->id_penyewaan,
                 $pengembalian->hari_terlambat,
                 number_format((float) $pengembalian->total_denda, 0, ',', '.'),
+                $kerusakanNote,
                 $pengembalian->status_denda,
             ),
         );

@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3';
 import { ChevronDown, ShieldCheck } from '@lucide/vue';
 import { computed } from 'vue';
 import Breadcrumbs from '@/components/Breadcrumbs.vue';
+import NotificationBell from '@/components/shared/NotificationBell.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -72,6 +73,8 @@ const roleBadgeClass = computed(() => {
                 <ShieldCheck class="size-3.5 shrink-0" />
                 <span class="whitespace-nowrap">{{ roleLabel }}</span>
             </span>
+
+            <NotificationBell />
 
             <DropdownMenu>
                 <DropdownMenuTrigger as-child>

@@ -4,6 +4,7 @@ import {
     Calendar,
     ChevronRight,
     FileText,
+    MessageCircle,
     PackageCheck,
     Printer,
     QrCode,
@@ -28,6 +29,7 @@ type ActiveRental = {
     kode_transaksi: string;
     jumlah_sewa: number;
     tgl_kembali_rencana: string;
+    wa_reminder_url?: string | null;
     penyewa: {
         name: string;
         no_hp: string | null;
@@ -291,7 +293,7 @@ function markPaid(idPengembalian: number): void {
                 </Link>
 
                 <div
-                    class="grid grid-cols-2 gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5"
+                    class="flex flex-wrap gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5"
                 >
                     <a
                         :href="
@@ -301,7 +303,7 @@ function markPaid(idPengembalian: number): void {
                         "
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-[0.98]"
+                        class="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-[0.98]"
                     >
                         <Printer class="size-4" />
                         Struk Thermal
@@ -314,10 +316,20 @@ function markPaid(idPengembalian: number): void {
                         "
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                        class="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
                     >
                         <FileText class="size-4" />
                         Bukti A5
+                    </a>
+                    <a
+                        v-if="rental.wa_reminder_url"
+                        :href="rental.wa_reminder_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-[0.98]"
+                    >
+                        <MessageCircle class="size-4" />
+                        Kirim Pengingat WA
                     </a>
                 </div>
             </div>

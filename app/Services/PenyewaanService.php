@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Barang;
+use App\Models\InspeksiUnit;
 use App\Models\PaketBundling;
 use App\Models\Penyewaan;
 use App\Models\PenyewaanItem;
@@ -13,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PenyewaanService
@@ -23,6 +25,7 @@ class PenyewaanService
         private readonly UnitBarangService $unitBarangService,
         private readonly SettingService $settingService,
         private readonly AvailabilityService $availabilityService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     public function maxActiveRentals(): int
@@ -38,7 +41,29 @@ class PenyewaanService
      */
     public function create(User $penyewa, array $data): Penyewaan
     {
-        return DB::transaction(function () use ($penyewa, $data): Penyewaan {
+        $created = DB::transaction(function () use ($penyewa, $data): Penyewaan {
+            /** @var User $freshPenyewa */
+            $freshPenyewa = User::query()
+                ->where('id', $penyewa->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($freshPenyewa->isBlacklisted()) {
+                $reason = $freshPenyewa->blacklist_alasan
+                    ? " Alasan: {$freshPenyewa->blacklist_alasan}"
+                    : '';
+
+                throw ValidationException::withMessages([
+                    'blacklist' => "Akun Anda sedang ditangguhkan / masuk daftar hitam dan tidak dapat mengajukan penyewaan baru.{$reason}",
+                ]);
+            }
+
+            if ($this->settingService->requireKycForRental() && ! $freshPenyewa->isKycVerified()) {
+                throw ValidationException::withMessages([
+                    'kyc' => 'Verifikasi identitas (KYC) wajib berstatus terverifikasi sebelum mengajukan penyewaan. Silakan lengkapi KYC di halaman Profil Anda.',
+                ]);
+            }
+
             $maxActive = $this->maxActiveRentals();
 
             $activeCount = Penyewaan::query()
@@ -290,13 +315,19 @@ class PenyewaanService
 
             return $penyewaan->load('items.barang');
         });
+
+        $this->notificationService->notifyNewRental($created);
+
+        return $created;
     }
 
     /**
-     * Approve a pending rental request (single or multi-item) and hand over scanned physical units.
+     * Approve a pending rental request (single or multi-item), hand over scanned physical units,
+     * and optionally record deposit/collateral and before-handover unit inspections.
      *
      * @param  array<int, int|string>  $unitIds
      * @param  array{jenis_jaminan?: string|null, nominal_deposit?: int|float|string|null}  $depositData
+     * @param  array<int, array<string, mixed>>  $inspeksiData
      */
     public function approve(
         Penyewaan $penyewaan,
@@ -304,8 +335,9 @@ class PenyewaanService
         array $unitIds,
         string $statusPembayaran = 'belum_bayar',
         array $depositData = [],
+        array $inspeksiData = [],
     ): Penyewaan {
-        return DB::transaction(function () use ($penyewaan, $petugas, $unitIds, $statusPembayaran, $depositData): Penyewaan {
+        $approved = DB::transaction(function () use ($penyewaan, $petugas, $unitIds, $statusPembayaran, $depositData, $inspeksiData): Penyewaan {
             /** @var Penyewaan $lockedPenyewaan */
             $lockedPenyewaan = Penyewaan::query()
                 ->with('items')
@@ -403,14 +435,52 @@ class PenyewaanService
                     }
                 }
 
+                $inspeksiByUnitId = [];
+                foreach ($inspeksiData as $row) {
+                    if (isset($row['id_unit'])) {
+                        $inspeksiByUnitId[(int) $row['id_unit']] = $row;
+                    }
+                }
+
                 foreach ($units as $unit) {
-                    PenyewaanUnit::query()->create([
+                    $inspeksiRow = $inspeksiByUnitId[$unit->id_unit] ?? null;
+                    $kondisiKeluar = is_string($inspeksiRow['kondisi'] ?? null) && trim($inspeksiRow['kondisi']) !== ''
+                        ? trim($inspeksiRow['kondisi'])
+                        : $unit->kondisi_fisik;
+
+                    $pivot = PenyewaanUnit::query()->create([
                         'id_penyewaan' => $lockedPenyewaan->id_penyewaan,
                         'id_unit' => $unit->id_unit,
-                        'kondisi_keluar' => $unit->kondisi_fisik,
+                        'kondisi_keluar' => $kondisiKeluar,
                         'kondisi_kembali' => null,
                         'catatan_unit' => null,
                     ]);
+
+                    if ($inspeksiRow !== null) {
+                        $fotoPath = null;
+                        $uploadedFoto = $inspeksiRow['foto'] ?? null;
+                        if ($uploadedFoto instanceof UploadedFile) {
+                            $ext = strtolower($uploadedFoto->getClientOriginalExtension() ?: $uploadedFoto->extension() ?: 'jpg');
+                            $filename = 'before_'.$pivot->id.'_'.Str::uuid()->toString().'.'.$ext;
+                            $stored = $uploadedFoto->storeAs('inspeksi', $filename, 'public');
+                            $fotoPath = is_string($stored) ? $stored : null;
+                        }
+
+                        $checklist = $this->normalizeChecklist($inspeksiRow['checklist'] ?? null);
+                        $catatan = is_string($inspeksiRow['catatan'] ?? null) && trim($inspeksiRow['catatan']) !== ''
+                            ? trim($inspeksiRow['catatan'])
+                            : null;
+
+                        InspeksiUnit::query()->create([
+                            'penyewaan_unit_id' => $pivot->id,
+                            'tipe' => 'serah_terima',
+                            'checklist_kelengkapan' => $checklist,
+                            'kondisi' => $kondisiKeluar,
+                            'catatan' => $catatan,
+                            'foto_path' => $fotoPath,
+                            'petugas_id' => $petugas->id,
+                        ]);
+                    }
 
                     $unit->update([
                         'status_unit' => 'dipinjam',
@@ -459,6 +529,10 @@ class PenyewaanService
 
             return $lockedPenyewaan->refresh();
         });
+
+        $this->notificationService->notifyRentalApproved($approved);
+
+        return $approved;
     }
 
     /**
@@ -466,7 +540,7 @@ class PenyewaanService
      */
     public function reject(Penyewaan $penyewaan, User $petugas, string $catatanPenolakan): Penyewaan
     {
-        return DB::transaction(function () use ($penyewaan, $petugas, $catatanPenolakan): Penyewaan {
+        $rejected = DB::transaction(function () use ($penyewaan, $petugas, $catatanPenolakan): Penyewaan {
             /** @var Penyewaan $lockedPenyewaan */
             $lockedPenyewaan = Penyewaan::query()
                 ->where('id_penyewaan', $penyewaan->id_penyewaan)
@@ -487,6 +561,10 @@ class PenyewaanService
 
             return $lockedPenyewaan->refresh();
         });
+
+        $this->notificationService->notifyRentalRejected($rejected);
+
+        return $rejected;
     }
 
     /**
@@ -524,7 +602,7 @@ class PenyewaanService
         UploadedFile $file,
         ?string $metodePembayaran = null,
     ): Penyewaan {
-        return DB::transaction(function () use ($penyewaan, $penyewa, $file, $metodePembayaran): Penyewaan {
+        $updated = DB::transaction(function () use ($penyewaan, $penyewa, $file, $metodePembayaran): Penyewaan {
             /** @var Penyewaan $locked */
             $locked = Penyewaan::query()
                 ->where('id_penyewaan', $penyewaan->id_penyewaan)
@@ -569,6 +647,10 @@ class PenyewaanService
 
             return $locked->refresh();
         });
+
+        $this->notificationService->notifyPaymentProofUploaded($updated);
+
+        return $updated;
     }
 
     /**
@@ -580,7 +662,7 @@ class PenyewaanService
         string $keputusan,
         ?string $catatan = null,
     ): Penyewaan {
-        return DB::transaction(function () use ($penyewaan, $petugas, $keputusan, $catatan): Penyewaan {
+        $verified = DB::transaction(function () use ($penyewaan, $petugas, $keputusan, $catatan): Penyewaan {
             /** @var Penyewaan $locked */
             $locked = Penyewaan::query()
                 ->where('id_penyewaan', $penyewaan->id_penyewaan)
@@ -613,6 +695,10 @@ class PenyewaanService
 
             return $locked->refresh();
         });
+
+        $this->notificationService->notifyPaymentVerified($verified, $keputusan === 'terverifikasi');
+
+        return $verified;
     }
 
     /**
@@ -670,5 +756,31 @@ class PenyewaanService
         }
 
         return $datePrefix.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * @return list<array{item: string, ada: bool}>|null
+     */
+    private function normalizeChecklist(mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $result = [];
+        foreach ($raw as $entry) {
+            if (! is_array($entry) || ! isset($entry['item']) || ! is_string($entry['item'])) {
+                continue;
+            }
+            $label = trim($entry['item']);
+            if ($label !== '') {
+                $result[] = [
+                    'item' => $label,
+                    'ada' => (bool) ($entry['ada'] ?? false),
+                ];
+            }
+        }
+
+        return $result !== [] ? $result : null;
     }
 }

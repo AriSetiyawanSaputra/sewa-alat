@@ -24,6 +24,7 @@ class SettingService
         'atas_nama_rekening' => ['default' => 'PT SewaAlat Indonesia', 'group' => 'pembayaran'],
         'qris_image_path' => ['default' => null, 'group' => 'pembayaran'],
         'max_active_rentals' => ['default' => '3', 'group' => 'operasional'],
+        'require_kyc_for_rental' => ['default' => '0', 'group' => 'operasional'],
         'footer_struk' => [
             'default' => 'Terima kasih telah menyewa di SewaAlat. Harap kembalikan peralatan tepat waktu dalam kondisi lengkap & baik.',
             'group' => 'operasional',
@@ -66,6 +67,11 @@ class SettingService
         return max(1, min(50, $raw));
     }
 
+    public function requireKycForRental(): bool
+    {
+        return filter_var($this->get('require_kyc_for_rental', '0'), FILTER_VALIDATE_BOOLEAN);
+    }
+
     /**
      * Safe public settings payload shared to Inertia & PDF templates.
      *
@@ -81,6 +87,7 @@ class SettingService
      *     atas_nama_rekening: string,
      *     qris_url: string|null,
      *     max_active_rentals: int,
+     *     require_kyc_for_rental: bool,
      *     footer_struk: string,
      * }
      */
@@ -103,6 +110,7 @@ class SettingService
             'atas_nama_rekening' => (string) ($all['atas_nama_rekening'] ?? ''),
             'qris_url' => is_string($qrisPath) && $qrisPath !== '' ? Storage::disk('public')->url($qrisPath) : null,
             'max_active_rentals' => $this->maxActiveRentals(),
+            'require_kyc_for_rental' => $this->requireKycForRental(),
             'footer_struk' => (string) ($all['footer_struk'] ?? ''),
         ];
     }
@@ -131,6 +139,7 @@ class SettingService
                 'nomor_rekening',
                 'atas_nama_rekening',
                 'max_active_rentals',
+                'require_kyc_for_rental',
                 'footer_struk',
             ];
 
@@ -139,7 +148,11 @@ class SettingService
                     continue;
                 }
 
-                $value = $data[$key] !== null ? trim((string) $data[$key]) : null;
+                if ($key === 'require_kyc_for_rental') {
+                    $value = filter_var($data[$key], FILTER_VALIDATE_BOOLEAN) ? '1' : '0';
+                } else {
+                    $value = $data[$key] !== null ? trim((string) $data[$key]) : null;
+                }
                 $this->upsertSetting($key, $value);
             }
 

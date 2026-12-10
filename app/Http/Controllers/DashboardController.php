@@ -10,6 +10,7 @@ use App\Models\StockOpname;
 use App\Models\UnitBarang;
 use App\Models\User;
 use App\Services\SettingService;
+use App\Services\WhatsappReminderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,6 +20,7 @@ class DashboardController extends Controller
 {
     public function __construct(
         private readonly SettingService $settingService,
+        private readonly WhatsappReminderService $whatsappReminderService,
     ) {}
 
     /**
@@ -48,6 +50,32 @@ class DashboardController extends Controller
             ->orderBy('kode_kategori')
             ->get(['id_kategori', 'kode_kategori', 'nama_kategori', 'kode_warna', 'last_sequence']);
 
+        $activeRentals = Penyewaan::query()
+            ->with([
+                'penyewa:id,name,no_hp,no_whatsapp,kyc_status',
+                'barang:id_barang,nama_barang,denda_per_hari',
+                'items.barang:id_barang,nama_barang,denda_per_hari',
+            ])
+            ->where('status', 'disetujui')
+            ->orderBy('tgl_kembali_rencana')
+            ->limit(6)
+            ->get()
+            ->map(function (Penyewaan $item): array {
+                return [
+                    'id_penyewaan' => $item->id_penyewaan,
+                    'kode_transaksi' => $item->kode_transaksi,
+                    'penyewa_name' => $item->penyewa?->name ?? '-',
+                    'nama_barang' => $item->items->isNotEmpty()
+                        ? $item->items->map(fn ($i) => ($i->barang?->nama_barang ?? 'Alat')." ({$i->jumlah}x)")->implode(', ')
+                        : ($item->barang?->nama_barang ?? '-'),
+                    'tgl_kembali_rencana' => $item->tgl_kembali_rencana->toDateString(),
+                    'is_overdue' => $item->tgl_kembali_rencana->isBefore(now()->startOfDay()),
+                    'status_pembayaran' => $item->status_pembayaran,
+                    'total_biaya_sewa' => (float) $item->total_biaya_sewa,
+                    'wa_reminder_url' => $this->whatsappReminderService->buildReminderUrl($item),
+                ];
+            });
+
         return Inertia::render('Admin/Dashboard', [
             'stats' => [
                 'totalUsers' => User::query()->count(),
@@ -61,9 +89,11 @@ class DashboardController extends Controller
                 'penyewaanMenunggu' => Penyewaan::query()->where('status', 'menunggu')->count(),
                 'penyewaanAktif' => Penyewaan::query()->whereIn('status', ['menunggu', 'disetujui'])->count(),
                 'pendapatanLunas' => (float) Penyewaan::query()->where('status_pembayaran', 'lunas')->sum('total_biaya_sewa'),
-                'dendaBelumLunas' => (float) Pengembalian::query()->where('status_denda', 'belum_lunas')->sum('total_denda'),
+                'dendaBelumLunas' => (float) Pengembalian::query()->where('status_denda', 'belum_lunas')->sum(DB::raw('total_denda + denda_kerusakan')),
+                'kycMenunggu' => User::query()->where('kyc_status', 'menunggu_verifikasi')->count(),
             ],
             'kategoriSummary' => $kategoriSummary,
+            'activeRentals' => $activeRentals,
         ]);
     }
 

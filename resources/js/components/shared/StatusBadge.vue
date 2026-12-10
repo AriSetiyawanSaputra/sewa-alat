@@ -19,8 +19,10 @@ const normalizedStatus = computed(() =>
 );
 
 const statusMap: Record<string, { tone: Tone; defaultLabel: string }> = {
-    // Amber: Menunggu / Belum Bayar / Rusak Ringan / Berjalan
+    // Amber: Menunggu / Belum Bayar / Rusak Ringan / Berjalan / Menunggu Verifikasi KYC
     menunggu: { tone: 'amber', defaultLabel: 'Menunggu' },
+    menunggu_verifikasi: { tone: 'amber', defaultLabel: 'Menunggu Verifikasi' },
+    belum_lengkap: { tone: 'amber', defaultLabel: 'KYC Belum Lengkap' },
     belum_bayar: { tone: 'amber', defaultLabel: 'Belum Bayar' },
     belum_lunas: { tone: 'amber', defaultLabel: 'Belum Lunas' },
     rusak_ringan: { tone: 'amber', defaultLabel: 'Rusak Ringan' },
@@ -32,16 +34,17 @@ const statusMap: Record<string, { tone: Tone; defaultLabel: string }> = {
     aktif: { tone: 'blue', defaultLabel: 'Aktif' },
     dipinjam: { tone: 'blue', defaultLabel: 'Dipinjam' },
 
-    // Emerald: Selesai / Dikembalikan / Tersedia / Lunas / Baik / Cocok
+    // Emerald: Selesai / Dikembalikan / Tersedia / Lunas / Baik / Cocok / Terverifikasi
     selesai: { tone: 'emerald', defaultLabel: 'Selesai' },
     dikembalikan: { tone: 'emerald', defaultLabel: 'Dikembalikan' },
     tersedia: { tone: 'emerald', defaultLabel: 'Tersedia' },
+    terverifikasi: { tone: 'emerald', defaultLabel: 'Terverifikasi' },
     lunas: { tone: 'emerald', defaultLabel: 'Lunas' },
     baik: { tone: 'emerald', defaultLabel: 'Baik' },
     cocok: { tone: 'emerald', defaultLabel: 'Cocok' },
     tidak_ada: { tone: 'emerald', defaultLabel: 'Tidak Ada Denda' },
 
-    // Rose: Terlambat / Ditolak / Rusak / Rusak Berat / Hilang / Salah Lokasi / Habis / Nonaktif
+    // Rose: Terlambat / Ditolak / Rusak / Rusak Berat / Hilang / Salah Lokasi / Habis / Nonaktif / Blacklist
     terlambat: { tone: 'rose', defaultLabel: 'Terlambat' },
     ditolak: { tone: 'rose', defaultLabel: 'Ditolak' },
     rusak: { tone: 'rose', defaultLabel: 'Rusak' },
@@ -50,6 +53,8 @@ const statusMap: Record<string, { tone: Tone; defaultLabel: string }> = {
     salah_lokasi: { tone: 'rose', defaultLabel: 'Salah Lokasi' },
     habis: { tone: 'rose', defaultLabel: 'Stok Habis' },
     nonaktif: { tone: 'rose', defaultLabel: 'Nonaktif' },
+    diblokir: { tone: 'rose', defaultLabel: 'Blacklist' },
+    blacklisted: { tone: 'rose', defaultLabel: 'Blacklist' },
 };
 
 const resolved = computed(() => {

@@ -32,8 +32,15 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'role' => 'penyewa',
             'no_hp' => null,
+            'no_whatsapp' => null,
             'alamat' => null,
+            'kyc_foto_path' => null,
+            'kyc_status' => 'belum_lengkap',
+            'kyc_catatan' => null,
             'is_active' => true,
+            'is_blacklisted' => false,
+            'blacklist_alasan' => null,
+            'suspended_at' => null,
             'remember_token' => Str::random(10),
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
@@ -88,6 +95,23 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'is_active' => false,
+        ]);
+    }
+
+    public function kycVerified(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'kyc_status' => 'terverifikasi',
+            'no_whatsapp' => '081234567890',
+        ]);
+    }
+
+    public function blacklisted(string $alasan = 'Pelanggaran aturan penyewaan'): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_blacklisted' => true,
+            'blacklist_alasan' => $alasan,
+            'suspended_at' => now(),
         ]);
     }
 }

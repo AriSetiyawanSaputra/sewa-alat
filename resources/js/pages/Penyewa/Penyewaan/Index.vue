@@ -51,6 +51,15 @@ type PenyewaanItemRow = {
     } | null;
 };
 
+type InspeksiRecord = {
+    id: number;
+    tipe: 'serah_terima' | 'pengembalian';
+    checklist_kelengkapan: { item: string; ada: boolean }[] | null;
+    kondisi: string;
+    catatan: string | null;
+    foto_url: string | null;
+};
+
 type PenyewaanRow = {
     id_penyewaan: number;
     kode_transaksi: string;
@@ -59,6 +68,7 @@ type PenyewaanRow = {
     tgl_kembali_rencana: string;
     durasi_hari: number;
     total_biaya_sewa: string;
+    denda_kerusakan?: string;
     status_pembayaran: 'belum_bayar' | 'lunas';
     metode_pembayaran: 'tunai' | 'transfer' | 'qris';
     bukti_bayar_path: string | null;
@@ -91,11 +101,15 @@ type PenyewaanRow = {
         unit: {
             kode_aset: string;
         } | null;
+        inspeksi_before?: InspeksiRecord | null;
+        inspeksi_after?: InspeksiRecord | null;
     }[];
     pengembalian: {
         tgl_kembali: string;
         hari_terlambat: number;
         total_denda: string;
+        denda_kerusakan?: string;
+        keterangan_denda_kerusakan?: string | null;
         status_denda: 'tidak_ada' | 'belum_lunas' | 'lunas';
         catatan_pengembalian: string | null;
     } | null;
@@ -537,27 +551,117 @@ function jaminanLabel(trx: PenyewaanRow): string {
                     </div>
 
                     <!-- Assigned Physical Units -->
-                    <div
-                        v-if="trx.units.length > 0"
-                        class="flex flex-wrap items-center gap-2"
-                    >
-                        <span class="text-xs font-semibold text-slate-500">
-                            Unit Fisik Diserahkan:
-                        </span>
+                    <div v-if="trx.units.length > 0" class="space-y-2.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-semibold text-slate-500">
+                                Unit Fisik Diserahkan:
+                            </span>
+                            <div
+                                v-for="u in trx.units"
+                                :key="u.id"
+                                class="inline-flex items-center gap-1.5"
+                            >
+                                <AssetCodeTag
+                                    :code="u.unit?.kode_aset ?? '-'"
+                                    :color-hex="
+                                        trx.barang?.kategori?.kode_warna
+                                    "
+                                />
+                                <StatusBadge
+                                    v-if="u.kondisi_kembali"
+                                    :status="u.kondisi_kembali"
+                                    :show-dot="false"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- Before-After Inspection Comparison -->
                         <div
-                            v-for="u in trx.units"
-                            :key="u.id"
-                            class="inline-flex items-center gap-1.5"
+                            v-if="
+                                trx.units.some(
+                                    (u) =>
+                                        u.inspeksi_before || u.inspeksi_after,
+                                )
+                            "
+                            class="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
                         >
-                            <AssetCodeTag
-                                :code="u.unit?.kode_aset ?? '-'"
-                                :color-hex="trx.barang?.kategori?.kode_warna"
-                            />
-                            <StatusBadge
-                                v-if="u.kondisi_kembali"
-                                :status="u.kondisi_kembali"
-                                :show-dot="false"
-                            />
+                            <p
+                                class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase"
+                            >
+                                Dokumentasi Inspeksi Before &ndash; After
+                            </p>
+                            <div
+                                v-for="u in trx.units.filter(
+                                    (row) =>
+                                        row.inspeksi_before ||
+                                        row.inspeksi_after,
+                                )"
+                                :key="`insp-${u.id}`"
+                                class="grid gap-2.5 rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-2"
+                            >
+                                <div class="space-y-1">
+                                    <p
+                                        class="text-[11px] font-semibold text-blue-700"
+                                    >
+                                        Before (Serah Terima) ·
+                                        {{ u.unit?.kode_aset ?? '-' }}
+                                    </p>
+                                    <template v-if="u.inspeksi_before">
+                                        <p class="text-slate-600">
+                                            Kondisi:
+                                            <strong class="capitalize">{{
+                                                u.inspeksi_before.kondisi
+                                            }}</strong>
+                                        </p>
+                                        <p
+                                            v-if="u.inspeksi_before.catatan"
+                                            class="text-slate-500"
+                                        >
+                                            {{ u.inspeksi_before.catatan }}
+                                        </p>
+                                        <img
+                                            v-if="u.inspeksi_before.foto_url"
+                                            :src="u.inspeksi_before.foto_url"
+                                            alt="Foto inspeksi serah terima"
+                                            class="mt-1 max-h-28 w-full rounded-lg border border-slate-200 object-cover"
+                                        />
+                                    </template>
+                                    <p v-else class="text-slate-400 italic">
+                                        Tidak ada catatan inspeksi keluar.
+                                    </p>
+                                </div>
+                                <div class="space-y-1">
+                                    <p
+                                        class="text-[11px] font-semibold text-emerald-700"
+                                    >
+                                        After (Pengembalian) ·
+                                        {{ u.unit?.kode_aset ?? '-' }}
+                                    </p>
+                                    <template v-if="u.inspeksi_after">
+                                        <p class="text-slate-600">
+                                            Kondisi:
+                                            <strong class="capitalize">{{
+                                                u.inspeksi_after.kondisi
+                                            }}</strong>
+                                        </p>
+                                        <p
+                                            v-if="u.inspeksi_after.catatan"
+                                            class="text-slate-500"
+                                        >
+                                            {{ u.inspeksi_after.catatan }}
+                                        </p>
+                                        <img
+                                            v-if="u.inspeksi_after.foto_url"
+                                            :src="u.inspeksi_after.foto_url"
+                                            alt="Foto inspeksi pengembalian"
+                                            class="mt-1 max-h-28 w-full rounded-lg border border-slate-200 object-cover"
+                                        />
+                                    </template>
+                                    <p v-else class="text-slate-400 italic">
+                                        Belum dikembalikan.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -579,19 +683,19 @@ function jaminanLabel(trx: PenyewaanRow): string {
 
                     <!-- Financial Summary Panel -->
                     <div
-                        class="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
+                        class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5"
                     >
                         <div
-                            class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:divide-x sm:divide-slate-200"
+                            class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:divide-x sm:divide-slate-200"
                         >
                             <div
-                                class="flex items-center justify-between sm:pr-4"
+                                class="flex items-center justify-between sm:pr-3"
                             >
                                 <div>
                                     <p
                                         class="text-[11px] font-medium text-slate-500 uppercase"
                                     >
-                                        Total Biaya Sewa
+                                        Biaya Sewa
                                     </p>
                                     <p
                                         class="mt-0.5 text-base font-bold text-slate-900 tabular-nums"
@@ -615,13 +719,13 @@ function jaminanLabel(trx: PenyewaanRow): string {
                             </div>
 
                             <div
-                                class="flex items-center justify-between border-t border-slate-200 pt-3 sm:border-t-0 sm:pt-0 sm:pl-4"
+                                class="flex items-center justify-between border-t border-slate-200 pt-3 sm:border-t-0 sm:px-3 sm:pt-0"
                             >
                                 <div>
                                     <p
                                         class="text-[11px] font-medium text-slate-500 uppercase"
                                     >
-                                        Total Denda Keterlambatan
+                                        Denda Telat
                                     </p>
                                     <p
                                         class="mt-0.5 text-base font-bold tabular-nums"
@@ -642,6 +746,40 @@ function jaminanLabel(trx: PenyewaanRow): string {
                                         />
                                     </p>
                                 </div>
+                            </div>
+
+                            <div
+                                class="flex items-center justify-between border-t border-slate-200 pt-3 sm:border-t-0 sm:pt-0 sm:pl-3"
+                            >
+                                <div>
+                                    <p
+                                        class="text-[11px] font-medium text-slate-500 uppercase"
+                                    >
+                                        Denda Kerusakan
+                                    </p>
+                                    <p
+                                        class="mt-0.5 text-base font-bold tabular-nums"
+                                        :class="
+                                            Number(
+                                                trx.pengembalian
+                                                    ?.denda_kerusakan ??
+                                                    trx.denda_kerusakan ??
+                                                    0,
+                                            ) > 0
+                                                ? 'text-rose-700'
+                                                : 'text-slate-900'
+                                        "
+                                    >
+                                        <CurrencyText
+                                            :amount="
+                                                trx.pengembalian
+                                                    ?.denda_kerusakan ??
+                                                trx.denda_kerusakan ??
+                                                0
+                                            "
+                                        />
+                                    </p>
+                                </div>
 
                                 <div v-if="trx.pengembalian">
                                     <StatusBadge
@@ -649,12 +787,12 @@ function jaminanLabel(trx: PenyewaanRow): string {
                                         :label="
                                             trx.pengembalian.status_denda ===
                                             'belum_lunas'
-                                                ? 'Denda Belum Lunas'
+                                                ? 'Belum Lunas'
                                                 : trx.pengembalian
                                                         .status_denda ===
                                                     'lunas'
-                                                  ? 'Denda Lunas'
-                                                  : 'Tepat Waktu'
+                                                  ? 'Lunas'
+                                                  : 'Tanpa Denda'
                                         "
                                         :show-dot="false"
                                     />
@@ -663,10 +801,78 @@ function jaminanLabel(trx: PenyewaanRow): string {
                                     {{
                                         trx.status === 'ditolak'
                                             ? '-'
-                                            : 'Belum dikembalikan'
+                                            : 'Belum kembali'
                                     }}
                                 </span>
                             </div>
+                        </div>
+
+                        <div
+                            v-if="trx.pengembalian"
+                            class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs"
+                        >
+                            <span
+                                v-if="
+                                    trx.pengembalian.keterangan_denda_kerusakan
+                                "
+                                class="text-rose-700"
+                            >
+                                Ket. Kerusakan:
+                                <strong>{{
+                                    trx.pengembalian.keterangan_denda_kerusakan
+                                }}</strong>
+                            </span>
+                            <span v-else class="text-slate-500">
+                                Total Tagihan Akhir (Sewa + Denda
+                                {{
+                                    trx.status_deposit === 'dipotong_denda'
+                                        ? '- Potongan Deposit'
+                                        : ''
+                                }})
+                            </span>
+                            <span
+                                class="text-sm font-bold text-blue-700 tabular-nums"
+                            >
+                                <CurrencyText
+                                    :amount="
+                                        Math.max(
+                                            0,
+                                            Number(trx.total_biaya_sewa) +
+                                                Number(
+                                                    trx.pengembalian
+                                                        .total_denda ?? 0,
+                                                ) +
+                                                Number(
+                                                    trx.pengembalian
+                                                        .denda_kerusakan ??
+                                                        trx.denda_kerusakan ??
+                                                        0,
+                                                ) -
+                                                (trx.status_deposit ===
+                                                'dipotong_denda'
+                                                    ? Math.min(
+                                                          Number(
+                                                              trx.nominal_deposit ??
+                                                                  0,
+                                                          ),
+                                                          Number(
+                                                              trx.pengembalian
+                                                                  .total_denda ??
+                                                                  0,
+                                                          ) +
+                                                              Number(
+                                                                  trx
+                                                                      .pengembalian
+                                                                      .denda_kerusakan ??
+                                                                      trx.denda_kerusakan ??
+                                                                      0,
+                                                              ),
+                                                      )
+                                                    : 0),
+                                        )
+                                    "
+                                />
+                            </span>
                         </div>
                     </div>
                 </div>

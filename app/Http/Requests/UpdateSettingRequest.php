@@ -27,6 +27,7 @@ class UpdateSettingRequest extends FormRequest
             'nomor_rekening' => ['nullable', 'string', 'max:60'],
             'atas_nama_rekening' => ['nullable', 'string', 'max:120'],
             'max_active_rentals' => ['required', 'integer', 'min:1', 'max:50'],
+            'require_kyc_for_rental' => ['sometimes', 'boolean'],
             'footer_struk' => ['nullable', 'string', 'max:500'],
             'logo_toko' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'qris_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],

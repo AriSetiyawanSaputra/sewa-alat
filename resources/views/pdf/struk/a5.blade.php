@@ -444,7 +444,28 @@
                     Rp {{ number_format($finansial['total_denda'], 0, ',', '.') }}
                 </td>
             </tr>
-            @if ($finansial['total_denda'] > 0)
+            @if (($finansial['denda_kerusakan'] ?? 0) > 0)
+                <tr>
+                    <td>
+                        Denda Kerusakan / Kehilangan
+                        @if (! empty($finansial['keterangan_denda_kerusakan']))
+                            <br><span class="muted" style="font-size: 6.8pt;">{{ $finansial['keterangan_denda_kerusakan'] }}</span>
+                        @endif
+                    </td>
+                    <td class="text-right bold" style="color: #9f1239;">
+                        Rp {{ number_format($finansial['denda_kerusakan'], 0, ',', '.') }}
+                    </td>
+                </tr>
+            @endif
+            @if (($finansial['potongan_deposit'] ?? 0) > 0)
+                <tr>
+                    <td>Potongan Deposit Jaminan</td>
+                    <td class="text-right bold" style="color: #065f46;">
+                        - Rp {{ number_format($finansial['potongan_deposit'], 0, ',', '.') }}
+                    </td>
+                </tr>
+            @endif
+            @if (($finansial['total_denda'] + ($finansial['denda_kerusakan'] ?? 0)) > 0)
                 <tr>
                     <td>Status Pembayaran Denda</td>
                     <td class="text-right">
@@ -455,7 +476,7 @@
                 </tr>
             @endif
             <tr class="grand">
-                <td>TOTAL AKHIR (BIAYA SEWA + DENDA)</td>
+                <td>TOTAL TAGIHAN AKHIR</td>
                 <td class="text-right">Rp {{ number_format($finansial['total_akhir'], 0, ',', '.') }}</td>
             </tr>
         @else
@@ -465,6 +486,77 @@
             </tr>
         @endif
     </table>
+
+    @php
+        $inspectedUnits = collect($units)->filter(
+            fn ($u) => ! empty($u['inspeksi_before']) || ! empty($u['inspeksi_after'])
+        );
+    @endphp
+    @if ($inspectedUnits->isNotEmpty())
+        <div class="section-heading">Ringkasan Inspeksi Before &ndash; After</div>
+        <table class="items">
+            <thead>
+                <tr>
+                    <th style="width: 18%;">Kode Aset</th>
+                    <th style="width: 41%;">Inspeksi Serah Terima (Before)</th>
+                    <th style="width: 41%;">Inspeksi Pengembalian (After)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($inspectedUnits as $iu)
+                    <tr>
+                        <td class="mono bold">{{ $iu['kode_aset'] }}</td>
+                        <td>
+                            @if (! empty($iu['inspeksi_before']))
+                                <strong>{{ ucfirst($iu['inspeksi_before']['kondisi']) }}</strong>
+                                @if (! empty($iu['inspeksi_before']['checklist']))
+                                    <br><span class="muted" style="font-size: 6.4pt;">
+                                        Kelengkapan:
+                                        @foreach ($iu['inspeksi_before']['checklist'] as $ck)
+                                            {{ $ck['ada'] ? '[✓]' : '[✗]' }} {{ $ck['item'] }}@if (!$loop->last), @endif
+                                        @endforeach
+                                    </span>
+                                @endif
+                                @if (! empty($iu['inspeksi_before']['catatan']))
+                                    <br><span class="muted" style="font-size: 6.4pt;">Catatan: {{ $iu['inspeksi_before']['catatan'] }}</span>
+                                @endif
+                                @if (! empty($iu['inspeksi_before']['foto_data_uri']))
+                                    <div style="margin-top: 4px;">
+                                        <img src="{{ $iu['inspeksi_before']['foto_data_uri'] }}" alt="Before {{ $iu['kode_aset'] }}" style="max-width: 100%; max-height: 22mm; border: 1px solid #cbd5e1;">
+                                    </div>
+                                @endif
+                            @else
+                                <span class="muted">-</span>
+                            @endif
+                        </td>
+                        <td>
+                            @if (! empty($iu['inspeksi_after']))
+                                <strong>{{ ucfirst($iu['inspeksi_after']['kondisi']) }}</strong>
+                                @if (! empty($iu['inspeksi_after']['checklist']))
+                                    <br><span class="muted" style="font-size: 6.4pt;">
+                                        Kelengkapan:
+                                        @foreach ($iu['inspeksi_after']['checklist'] as $ck)
+                                            {{ $ck['ada'] ? '[✓]' : '[✗]' }} {{ $ck['item'] }}@if (!$loop->last), @endif
+                                        @endforeach
+                                    </span>
+                                @endif
+                                @if (! empty($iu['inspeksi_after']['catatan']))
+                                    <br><span class="muted" style="font-size: 6.4pt;">Catatan: {{ $iu['inspeksi_after']['catatan'] }}</span>
+                                @endif
+                                @if (! empty($iu['inspeksi_after']['foto_data_uri']))
+                                    <div style="margin-top: 4px;">
+                                        <img src="{{ $iu['inspeksi_after']['foto_data_uri'] }}" alt="After {{ $iu['kode_aset'] }}" style="max-width: 100%; max-height: 22mm; border: 1px solid #cbd5e1;">
+                                    </div>
+                                @endif
+                            @else
+                                <span class="muted">-</span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <!-- Terms & Policy Note -->
     <div class="policy-box">

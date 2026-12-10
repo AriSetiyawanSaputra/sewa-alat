@@ -3,19 +3,23 @@
 namespace App\Services;
 
 use App\Models\Barang;
+use App\Models\InspeksiUnit;
 use App\Models\Pengembalian;
 use App\Models\Penyewaan;
 use App\Models\PenyewaanUnit;
 use App\Models\UnitBarang;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PengembalianService
 {
     public function __construct(
         private readonly UnitBarangService $unitBarangService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -26,7 +30,7 @@ class PengembalianService
      */
     public function processReturn(Penyewaan $penyewaan, User $petugas, array $data): Pengembalian
     {
-        return DB::transaction(function () use ($penyewaan, $petugas, $data): Pengembalian {
+        [$pengembalian, $updatedPenyewaan] = DB::transaction(function () use ($penyewaan, $petugas, $data): array {
             /** @var Penyewaan $lockedPenyewaan */
             $lockedPenyewaan = Penyewaan::query()
                 ->with('items')
@@ -78,7 +82,13 @@ class PengembalianService
                 $totalDenda = round($totalDenda + ($hariTerlambat * $qty * (float) $barang->denda_per_hari), 2);
             }
 
-            if ($totalDenda <= 0.0) {
+            $dendaKerusakan = max(0.0, round((float) ($data['denda_kerusakan'] ?? 0), 2));
+            $keteranganDendaKerusakan = is_string($data['keterangan_denda_kerusakan'] ?? null)
+                && trim($data['keterangan_denda_kerusakan']) !== ''
+                    ? trim($data['keterangan_denda_kerusakan'])
+                    : null;
+
+            if (($totalDenda + $dendaKerusakan) <= 0.0) {
                 $statusDenda = 'tidak_ada';
             } else {
                 $requestedFineStatus = (string) ($data['status_denda'] ?? 'belum_lunas');
@@ -124,6 +134,40 @@ class PengembalianService
                         'catatan_unit' => $catatanUnit,
                     ]);
 
+                    // Record Phase 2B after-return inspection (checklist, condition, optional damage photo)
+                    $afterFotoPath = null;
+                    $uploadedFoto = $entry['foto'] ?? null;
+                    if ($uploadedFoto instanceof UploadedFile) {
+                        $ext = strtolower($uploadedFoto->getClientOriginalExtension() ?: $uploadedFoto->extension() ?: 'jpg');
+                        $filename = 'after_'.$pivot->id.'_'.Str::uuid()->toString().'.'.$ext;
+                        $stored = $uploadedFoto->storeAs('inspeksi', $filename, 'public');
+                        $afterFotoPath = is_string($stored) ? $stored : null;
+                    }
+
+                    $checklist = $this->normalizeChecklist($entry['checklist'] ?? null);
+                    $shouldRecordInspection = $checklist !== null
+                        || $afterFotoPath !== null
+                        || $catatanUnit !== null
+                        || $isHilang
+                        || $kondisiKembali !== 'baik'
+                        || $pivot->inspeksiBefore()->exists();
+
+                    if ($shouldRecordInspection) {
+                        InspeksiUnit::query()->updateOrCreate(
+                            [
+                                'penyewaan_unit_id' => $pivot->id,
+                                'tipe' => 'pengembalian',
+                            ],
+                            [
+                                'checklist_kelengkapan' => $checklist,
+                                'kondisi' => $isHilang ? 'hilang' : $kondisiKembali,
+                                'catatan' => $catatanUnit,
+                                'foto_path' => $afterFotoPath,
+                                'petugas_id' => $petugas->id,
+                            ],
+                        );
+                    }
+
                     /** @var UnitBarang|null $unit */
                     $unit = $lockedUnits->get($pivot->id_unit);
                     if ($unit !== null) {
@@ -165,13 +209,18 @@ class PengembalianService
                 'tgl_kembali' => $tglKembali->toDateString(),
                 'hari_terlambat' => $hariTerlambat,
                 'total_denda' => $totalDenda,
+                'denda_kerusakan' => $dendaKerusakan,
+                'keterangan_denda_kerusakan' => $keteranganDendaKerusakan,
                 'status_denda' => $statusDenda,
                 'catatan_pengembalian' => is_string($data['catatan_pengembalian'] ?? null) && trim($data['catatan_pengembalian']) !== ''
                     ? trim($data['catatan_pengembalian'])
                     : null,
             ]);
 
-            $penyewaanUpdates = ['status' => 'dikembalikan'];
+            $penyewaanUpdates = [
+                'status' => 'dikembalikan',
+                'denda_kerusakan' => $dendaKerusakan,
+            ];
             if (($data['status_pembayaran'] ?? null) === 'lunas') {
                 $penyewaanUpdates['status_pembayaran'] = 'lunas';
             }
@@ -186,8 +235,12 @@ class PengembalianService
 
             $lockedPenyewaan->update($penyewaanUpdates);
 
-            return $pengembalian;
+            return [$pengembalian, $lockedPenyewaan->refresh()];
         });
+
+        $this->notificationService->notifyReturnCompleted($updatedPenyewaan, $pengembalian);
+
+        return $pengembalian;
     }
 
     /**
@@ -202,9 +255,9 @@ class PengembalianService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ((float) $locked->total_denda <= 0.0) {
+            if (((float) $locked->total_denda + (float) $locked->denda_kerusakan) <= 0.0) {
                 throw ValidationException::withMessages([
-                    'status_denda' => 'Transaksi ini tidak memiliki denda keterlambatan.',
+                    'status_denda' => 'Transaksi ini tidak memiliki denda keterlambatan maupun kerusakan.',
                 ]);
             }
 
@@ -214,5 +267,31 @@ class PengembalianService
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * @return list<array{item: string, ada: bool}>|null
+     */
+    private function normalizeChecklist(mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $result = [];
+        foreach ($raw as $entry) {
+            if (! is_array($entry) || ! isset($entry['item']) || ! is_string($entry['item'])) {
+                continue;
+            }
+            $label = trim($entry['item']);
+            if ($label !== '') {
+                $result[] = [
+                    'item' => $label,
+                    'ada' => (bool) ($entry['ada'] ?? false),
+                ];
+            }
+        }
+
+        return $result !== [] ? $result : null;
     }
 }

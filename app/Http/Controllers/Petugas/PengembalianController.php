@@ -8,6 +8,7 @@ use App\Models\Pengembalian;
 use App\Models\Penyewaan;
 use App\Models\User;
 use App\Services\PengembalianService;
+use App\Services\WhatsappReminderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,7 @@ class PengembalianController extends Controller
 {
     public function __construct(
         private readonly PengembalianService $pengembalianService,
+        private readonly WhatsappReminderService $whatsappReminderService,
     ) {}
 
     public function index(Request $request): Response
@@ -28,9 +30,10 @@ class PengembalianController extends Controller
 
         $activeRentals = Penyewaan::query()
             ->with([
-                'penyewa:id,name,no_hp',
+                'penyewa:id,name,no_hp,no_whatsapp',
                 'barang:id_barang,id_kategori,nama_barang,denda_per_hari,tipe_pelabelan',
                 'barang.kategori:id_kategori,kode_kategori,kode_warna',
+                'items.barang:id_barang,nama_barang,denda_per_hari',
                 'units.unit:id_unit,kode_aset,lokasi_gudang,kode_rak',
             ])
             ->where('status', 'disetujui')
@@ -44,11 +47,16 @@ class PengembalianController extends Controller
                 });
             })
             ->orderBy('tgl_kembali_rencana')
-            ->get();
+            ->get()
+            ->map(function (Penyewaan $item): Penyewaan {
+                $item->setAttribute('wa_reminder_url', $this->whatsappReminderService->buildReminderUrl($item));
+
+                return $item;
+            });
 
         $recentReturns = Pengembalian::query()
             ->with([
-                'penyewaan:id_penyewaan,kode_transaksi,id_penyewa,id_barang,jumlah_sewa,tgl_kembali_rencana,total_biaya_sewa,status_pembayaran',
+                'penyewaan:id_penyewaan,kode_transaksi,id_penyewa,id_barang,jumlah_sewa,tgl_kembali_rencana,total_biaya_sewa,denda_kerusakan,status_pembayaran',
                 'penyewaan.penyewa:id,name',
                 'penyewaan.barang:id_barang,nama_barang',
                 'petugas:id,name',
@@ -72,12 +80,17 @@ class PengembalianController extends Controller
         Gate::authorize('processReturn', $penyewaan);
 
         $penyewaan->load([
-            'penyewa:id,name,email,no_hp,nik_identitas',
-            'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari',
+            'penyewa:id,name,email,no_hp,no_whatsapp,nik_identitas',
+            'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari,kelengkapan_standar',
             'barang.kategori:id_kategori,kode_kategori,kode_warna',
-            'items.barang:id_barang,nama_barang,denda_per_hari,tipe_pelabelan',
+            'items.barang:id_barang,nama_barang,denda_per_hari,tipe_pelabelan,kelengkapan_standar',
             'units.unit:id_unit,id_barang,kode_aset,nomor_seri,lokasi_gudang,kode_rak,kondisi_fisik',
+            'units.unit.barang:id_barang,nama_barang,kelengkapan_standar',
+            'units.inspeksiBefore',
+            'units.inspeksiAfter',
         ]);
+
+        $penyewaan->setAttribute('wa_reminder_url', $this->whatsappReminderService->buildReminderUrl($penyewaan));
 
         return Inertia::render('Petugas/Pengembalian/Process', [
             'penyewaan' => $penyewaan,
@@ -98,9 +111,10 @@ class PengembalianController extends Controller
             $request->validated(),
         );
 
-        $dendaText = (float) $pengembalian->total_denda > 0
-            ? ' Denda keterlambatan: Rp '.number_format((float) $pengembalian->total_denda, 0, ',', '.').'.'
-            : ' Tepat waktu (tanpa denda).';
+        $totalDendaGabungan = (float) $pengembalian->total_denda + (float) $pengembalian->denda_kerusakan;
+        $dendaText = $totalDendaGabungan > 0
+            ? ' Total denda (telat & kerusakan): Rp '.number_format($totalDendaGabungan, 0, ',', '.').'.'
+            : ' Tepat waktu dan tanpa denda kerusakan.';
 
         return redirect()
             ->route('petugas.pengembalian.index')

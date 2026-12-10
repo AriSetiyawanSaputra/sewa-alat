@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -53,5 +55,31 @@ class PenyewaanUnit extends Model
     public function unit(): BelongsTo
     {
         return $this->belongsTo(UnitBarang::class, 'id_unit', 'id_unit')->withTrashed();
+    }
+
+    /**
+     * @return HasMany<InspeksiUnit, $this>
+     */
+    public function inspeksis(): HasMany
+    {
+        return $this->hasMany(InspeksiUnit::class, 'penyewaan_unit_id', 'id');
+    }
+
+    /**
+     * @return HasOne<InspeksiUnit, $this>
+     */
+    public function inspeksiBefore(): HasOne
+    {
+        return $this->hasOne(InspeksiUnit::class, 'penyewaan_unit_id', 'id')
+            ->where('tipe', 'serah_terima');
+    }
+
+    /**
+     * @return HasOne<InspeksiUnit, $this>
+     */
+    public function inspeksiAfter(): HasOne
+    {
+        return $this->hasOne(InspeksiUnit::class, 'penyewaan_unit_id', 'id')
+            ->where('tipe', 'pengembalian');
     }
 }

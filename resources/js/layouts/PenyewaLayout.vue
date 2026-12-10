@@ -15,6 +15,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import FlashToast from '@/components/FlashToast.vue';
+import NotificationBell from '@/components/shared/NotificationBell.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -228,6 +229,8 @@ watch(
                             }}</span>
                         </Link>
                     </Button>
+
+                    <NotificationBell v-if="user" />
 
                     <!-- Profile Dropdown -->
                     <DropdownMenu v-if="user">

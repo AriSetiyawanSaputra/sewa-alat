@@ -162,6 +162,7 @@ class MasterDataService
                 'stok_total' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_total'] ?? 0)),
                 'stok_tersedia' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_tersedia'] ?? 0)),
                 'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? null),
+                'kelengkapan_standar' => $this->normalizeKelengkapan($data['kelengkapan_standar'] ?? null),
                 'foto' => $storedPhotoPath,
             ]);
         } catch (Throwable $e) {
@@ -215,6 +216,9 @@ class MasterDataService
                     'stok_total' => $isUnitTracked ? $lockedBarang->stok_total : max(0, (int) ($data['stok_total'] ?? 0)),
                     'stok_tersedia' => $isUnitTracked ? $lockedBarang->stok_tersedia : max(0, (int) ($data['stok_tersedia'] ?? 0)),
                     'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? null),
+                    'kelengkapan_standar' => array_key_exists('kelengkapan_standar', $data)
+                        ? $this->normalizeKelengkapan($data['kelengkapan_standar'])
+                        : $lockedBarang->kelengkapan_standar,
                     'foto' => $finalFoto,
                 ]);
 
@@ -271,5 +275,28 @@ class MasterDataService
         $trimmed = trim($value);
 
         return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function normalizeKelengkapan(mixed $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $cleaned = [];
+        foreach ($raw as $item) {
+            if (! is_string($item)) {
+                continue;
+            }
+            $trimmed = trim($item);
+            if ($trimmed !== '' && ! in_array($trimmed, $cleaned, true)) {
+                $cleaned[] = $trimmed;
+            }
+        }
+
+        return $cleaned !== [] ? $cleaned : null;
     }
 }

@@ -65,35 +65,35 @@
 ## FASE 2B — Kontrol Risiko & Operasional Lapangan
 
 ### 2B.1. Database Migrations & Models
-- [ ] Buat migration penambahan kolom pada `users`: `no_whatsapp`, `alamat`, `kyc_foto_path`, `kyc_status`, `kyc_catatan`, `is_blacklisted`, `blacklist_alasan`.
-- [ ] Buat migration penambahan kolom `kelengkapan_standar` (JSON nullable) pada tabel `barang`.
-- [ ] Buat migration tabel `inspeksi_unit` (`penyewaan_unit_id`, `tipe`, `checklist_kelengkapan` JSON, `kondisi`, `catatan`, `foto_path`, `petugas_id`) + Model `InspeksiUnit`.
-- [ ] Jalankan `php artisan make:notifications-table` (jika belum ada) dan migrasikan tabel `notifications`.
+- [x] Buat migration penambahan kolom pada `users`: `no_whatsapp`, `alamat`, `kyc_foto_path`, `kyc_status`, `kyc_catatan`, `is_blacklisted`, `blacklist_alasan`.
+- [x] Buat migration penambahan kolom `kelengkapan_standar` (JSON nullable) pada tabel `barang`.
+- [x] Buat migration tabel `inspeksi_unit` (`penyewaan_unit_id`, `tipe`, `checklist_kelengkapan` JSON, `kondisi`, `catatan`, `foto_path`, `petugas_id`) + Model `InspeksiUnit`.
+- [x] Jalankan `php artisan make:notifications-table` (jika belum ada) dan migrasikan tabel `notifications`.
 
 ### 2B.2. Verifikasi Identitas (KYC Privat) & Blacklist Penyewa
-- [ ] Buat halaman/section **Profil & Verifikasi KYC** bagi Penyewa untuk mengisi WA, alamat, NIK, dan mengunggah foto KTP ke `storage/app/private/kyc/`.
-- [ ] Buat route privat terproteksi `GET /private-files/kyc/{user}` (hanya Admin, Petugas, atau pemilik akun sendiri; lainnya `403`).
-- [ ] Tambahkan modul **Review KYC** (Setujui / Tolak dengan catatan) serta tombol **Suspend / Blacklist** pada halaman Manajemen Pengguna Admin.
-- [ ] Tambahkan guard pada proses checkout agar akun yang `is_blacklisted = true` atau KYC belum terverifikasi (jika diwajibkan di settings) ditolak dengan pesan jelas.
+- [x] Buat halaman/section **Profil & Verifikasi KYC** bagi Penyewa untuk mengisi WA, alamat, NIK, dan mengunggah foto KTP ke `storage/app/private/kyc/`.
+- [x] Buat route privat terproteksi `GET /private-files/kyc/{user}` (hanya Admin, Petugas, atau pemilik akun sendiri; lainnya `403`).
+- [x] Tambahkan modul **Review KYC** (Setujui / Tolak dengan catatan) serta tombol **Suspend / Blacklist** pada halaman Manajemen Pengguna Admin.
+- [x] Tambahkan guard pada proses checkout agar akun yang `is_blacklisted = true` atau KYC belum terverifikasi (jika diwajibkan di settings) ditolak dengan pesan jelas.
 
 ### 2B.3. Inspeksi Kondisi Before–After & Denda Kerusakan
-- [ ] Tambahkan input **Checklist Kelengkapan Standar** pada form Master Barang Admin (misal: *Tutup Lensa, Charger, Tas*).
-- [ ] Perbarui form **Serah Terima (Petugas)** dengan checklist kelengkapan `before`, catatan kondisi awal, dan unggah foto opsional.
-- [ ] Perbarui form **Pengembalian (Petugas)** dengan checklist kelengkapan `after`, status kondisi akhir (`baik`, `rusak_ringan`, `rusak_berat`, `hilang`), foto bukti kerusakan, serta input **Denda Kerusakan**.
-- [ ] Perbarui kalkulasi total tagihan akhir (`Biaya Sewa + Denda Telat + Denda Kerusakan - Potongan Deposit`) dan tampilkan rinciannya di halaman Riwayat Penyewa serta Struk PDF.
+- [x] Tambahkan input **Checklist Kelengkapan Standar** pada form Master Barang Admin (misal: *Tutup Lensa, Charger, Tas*).
+- [x] Perbarui form **Serah Terima (Petugas)** dengan checklist kelengkapan `before`, catatan kondisi awal, dan unggah foto opsional.
+- [x] Perbarui form **Pengembalian (Petugas)** dengan checklist kelengkapan `after`, status kondisi akhir (`baik`, `rusak_ringan`, `rusak_berat`, `hilang`), foto bukti kerusakan, serta input **Denda Kerusakan**.
+- [x] Perbarui kalkulasi total tagihan akhir (`Biaya Sewa + Denda Telat + Denda Kerusakan - Potongan Deposit`) dan tampilkan rinciannya di halaman Riwayat Penyewa serta Struk PDF.
 
 ### 2B.4. Notifikasi In-App & Pengingat Cepat WhatsApp (1-Klik)
-- [ ] Buat kelas Notification Laravel (`SewaNotification`) berbasis channel `database` (sinkron) untuk event: pengajuan baru, bukti bayar diunggah, sewa disetujui/ditolak, dan status terlambat.
-- [ ] Tambahkan komponen **Lonceng Notifikasi** di navbar Admin, Petugas, dan Penyewa (dengan badge jumlah belum dibaca & tombol *Tandai Semua Dibaca*).
-- [ ] Tambahkan tombol **Kirim Pengingat WA** (1-klik membuka `https://wa.me/62...` dengan template teks otomatis berisi kode transaksi, daftar alat, tenggat, dan tagihan) pada daftar transaksi aktif/terlambat Petugas & Admin.
+- [x] Buat kelas Notification Laravel (`SewaNotification`) berbasis channel `database` (sinkron) untuk event: pengajuan baru, bukti bayar diunggah, sewa disetujui/ditolak, dan status terlambat.
+- [x] Tambahkan komponen **Lonceng Notifikasi** di navbar Admin, Petugas, dan Penyewa (dengan badge jumlah belum dibaca & tombol *Tandai Semua Dibaca*).
+- [x] Tambahkan tombol **Kirim Pengingat WA** (1-klik membuka `https://wa.me/62...` dengan template teks otomatis berisi kode transaksi, daftar alat, tenggat, dan tagihan) pada daftar transaksi aktif/terlambat Petugas & Admin.
 
 ### 2B.5. Seeder & Gerbang Verifikasi Fase 2B
-- [ ] Perbarui seeder: akun demo `penyewa@sewaalat.test` berstatus KYC `terverifikasi`, 1 akun penyewa tambahan berstatus `menunggu_verifikasi`, serta 1 transaksi aktif lengkap dengan data `inspeksi_unit`.
-- [ ] Tulis Feature Test:
-  - [ ] Proteksi `403` pada route `GET /private-files/kyc/{user}` untuk penyewa lain/tamu.
-  - [ ] Penyewa yang di-blacklist gagal membuat pengajuan sewa baru.
-  - [ ] Proses pengembalian dengan denda kerusakan menghitung total tagihan akhir dengan tepat.
-- [ ] Jalankan `php artisan test` & `npm run build` hingga lulus 100%.
+- [x] Perbarui seeder: akun demo `penyewa@sewaalat.test` berstatus KYC `terverifikasi`, 1 akun penyewa tambahan berstatus `menunggu_verifikasi`, serta 1 transaksi aktif lengkap dengan data `inspeksi_unit`.
+- [x] Tulis Feature Test:
+  - [x] Proteksi `403` pada route `GET /private-files/kyc/{user}` untuk penyewa lain/tamu.
+  - [x] Penyewa yang di-blacklist gagal membuat pengajuan sewa baru.
+  - [x] Proses pengembalian dengan denda kerusakan menghitung total tagihan akhir dengan tepat.
+- [x] Jalankan `php artisan test` & `npm run build` hingga lulus 100%.
 
 ---
 

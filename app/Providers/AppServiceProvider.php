@@ -2,14 +2,18 @@
 
 namespace App\Providers;
 
+use App\Models\InspeksiUnit;
 use App\Models\Pengembalian;
 use App\Models\Penyewaan;
 use App\Models\Setting;
 use App\Models\UnitBarang;
+use App\Models\User;
+use App\Observers\InspeksiUnitObserver;
 use App\Observers\PengembalianObserver;
 use App\Observers\PenyewaanObserver;
 use App\Observers\SettingObserver;
 use App\Observers\UnitBarangObserver;
+use App\Observers\UserObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
         Pengembalian::observe(PengembalianObserver::class);
         UnitBarang::observe(UnitBarangObserver::class);
         Setting::observe(SettingObserver::class);
+        InspeksiUnit::observe(InspeksiUnitObserver::class);
+        User::observe(UserObserver::class);
     }
 
     /**

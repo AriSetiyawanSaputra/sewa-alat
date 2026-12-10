@@ -38,7 +38,9 @@ class PenyewaanController extends Controller
                 'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
                 'petugas:id,name',
                 'units.unit:id_unit,kode_aset,lokasi_gudang,kode_rak',
-                'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,status_denda,catatan_pengembalian',
+                'units.inspeksiBefore',
+                'units.inspeksiAfter',
+                'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,denda_kerusakan,keterangan_denda_kerusakan,status_denda,catatan_pengembalian',
             ])
             ->where('id_penyewa', $user->id)
             ->when(in_array($statusFilter, ['menunggu', 'disetujui', 'dikembalikan', 'ditolak'], true), fn ($q) => $q->where('status', $statusFilter))

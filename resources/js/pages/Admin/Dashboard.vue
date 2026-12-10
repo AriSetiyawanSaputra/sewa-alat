@@ -7,7 +7,9 @@ import {
     Boxes,
     Clock,
     FileBarChart2,
+    MessageCircle,
     QrCode,
+    ShieldCheck,
     Tags,
     Users,
     Wallet,
@@ -38,6 +40,19 @@ type AdminStats = {
     penyewaanAktif: number;
     pendapatanLunas: number;
     dendaBelumLunas: number;
+    kycMenunggu?: number;
+};
+
+type ActiveRentalItem = {
+    id_penyewaan: number;
+    kode_transaksi: string;
+    penyewa_name: string;
+    nama_barang: string;
+    tgl_kembali_rencana: string;
+    is_overdue: boolean;
+    status_pembayaran: string;
+    total_biaya_sewa: number;
+    wa_reminder_url: string | null;
 };
 
 type KategoriSummary = {
@@ -52,6 +67,7 @@ type KategoriSummary = {
 defineProps<{
     stats: AdminStats;
     kategoriSummary: KategoriSummary[];
+    activeRentals?: ActiveRentalItem[];
 }>();
 
 defineOptions({
@@ -564,6 +580,30 @@ defineOptions({
                         />
                     </Link>
 
+                    <Link
+                        v-if="(stats.kycMenunggu ?? 0) > 0"
+                        :href="
+                            usersIndex.url({
+                                query: { kyc_status: 'menunggu_verifikasi' },
+                            })
+                        "
+                        class="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 transition hover:bg-amber-100/70"
+                    >
+                        <ShieldCheck
+                            class="mt-0.5 size-4 shrink-0 text-amber-600"
+                        />
+                        <div class="min-w-0 leading-relaxed">
+                            <p class="font-semibold">
+                                Verifikasi KYC Menunggu ({{
+                                    stats.kycMenunggu
+                                }})
+                            </p>
+                            <p class="mt-0.5">
+                                Klik untuk meninjau dokumen identitas penyewa.
+                            </p>
+                        </div>
+                    </Link>
+
                     <div
                         v-if="stats.unitRusak > 0 || stats.unitHilang > 0"
                         class="mt-auto flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800"
@@ -585,6 +625,102 @@ defineOptions({
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- Transaksi Aktif & Pengingat Cepat WhatsApp (Admin) -->
+        <div
+            v-if="activeRentals && activeRentals.length > 0"
+            class="min-w-0 rounded-xl border border-slate-200/80 bg-white shadow-sm"
+        >
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"
+            >
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">
+                        Transaksi Sedang Disewa &amp; Pengingat WhatsApp
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Kirim pengingat tenggat kembali atau tagihan 1-klik
+                        langsung ke WhatsApp penyewa.
+                    </p>
+                </div>
+                <span class="text-xs font-medium text-slate-500 tabular-nums">
+                    {{ activeRentals.length }} transaksi aktif
+                </span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead
+                        class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                    >
+                        <tr>
+                            <th class="px-5 py-3">Kode</th>
+                            <th class="px-5 py-3">Penyewa &amp; Alat</th>
+                            <th class="px-5 py-3">Tenggat</th>
+                            <th class="px-5 py-3 text-right">Biaya Sewa</th>
+                            <th class="px-5 py-3 text-right">Pengingat</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr
+                            v-for="row in activeRentals"
+                            :key="row.id_penyewaan"
+                            class="hover:bg-blue-50/40"
+                        >
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <AssetCodeTag :code="row.kode_transaksi" />
+                            </td>
+                            <td class="px-5 py-3">
+                                <p class="font-semibold text-slate-900">
+                                    {{ row.penyewa_name }}
+                                </p>
+                                <p
+                                    class="max-w-xs truncate text-xs text-slate-500"
+                                >
+                                    {{ row.nama_barang }}
+                                </p>
+                            </td>
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <div class="flex items-center gap-2">
+                                    <span
+                                        class="text-xs font-medium text-slate-700 tabular-nums"
+                                    >
+                                        {{ row.tgl_kembali_rencana }}
+                                    </span>
+                                    <StatusBadge
+                                        v-if="row.is_overdue"
+                                        status="terlambat"
+                                        label="Terlambat"
+                                    />
+                                </div>
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold whitespace-nowrap text-slate-900"
+                            >
+                                <CurrencyText :amount="row.total_biaya_sewa" />
+                            </td>
+                            <td class="px-5 py-3 text-right whitespace-nowrap">
+                                <a
+                                    v-if="row.wa_reminder_url"
+                                    :href="row.wa_reminder_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                >
+                                    <MessageCircle class="size-3.5" />
+                                    Kirim WA
+                                </a>
+                                <span
+                                    v-else
+                                    class="text-xs text-slate-400 italic"
+                                >
+                                    No. WA kosong
+                                </span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

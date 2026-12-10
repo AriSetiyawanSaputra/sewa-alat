@@ -47,6 +47,8 @@ class UpdateBarangRequest extends FormRequest
             'stok_total' => $isBoks ? ['required', 'integer', 'min:0'] : ['nullable', 'integer', 'min:0'],
             'stok_tersedia' => $isBoks ? ['required', 'integer', 'min:0', 'lte:stok_total'] : ['nullable', 'integer', 'min:0'],
             'deskripsi' => ['nullable', 'string', 'max:2000'],
+            'kelengkapan_standar' => ['nullable', 'array', 'max:30'],
+            'kelengkapan_standar.*' => ['required', 'string', 'max:100'],
             'foto' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'hapus_foto' => ['nullable', 'boolean'],
         ];

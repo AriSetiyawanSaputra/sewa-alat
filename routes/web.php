@@ -11,6 +11,8 @@ use App\Http\Controllers\Admin\UnitBarangController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\KycController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Penyewa\KatalogController;
 use App\Http\Controllers\Penyewa\PenyewaanController;
 use App\Http\Controllers\Petugas\AntreanPenyewaanController;
@@ -30,6 +32,14 @@ Route::get('katalog/{barang}/ketersediaan', [AvailabilityController::class, 'bar
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('private-files/bukti-bayar/{penyewaan}', [PrivateFileController::class, 'buktiBayar'])
         ->name('private-files.bukti-bayar');
+    Route::get('private-files/kyc/{user}', [PrivateFileController::class, 'kyc'])
+        ->name('private-files.kyc');
+    Route::post('kyc/submit', [KycController::class, 'submit'])
+        ->name('kyc.submit');
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])
+        ->name('notifications.read-all');
+    Route::post('notifications/{notificationId}/read', [NotificationController::class, 'markAsRead'])
+        ->name('notifications.read');
 });
 
 Route::middleware(['auth', 'verified', 'role:admin,petugas,penyewa'])->group(function () {
@@ -42,6 +52,8 @@ Route::middleware(['auth', 'verified', 'role:petugas,admin'])->group(function ()
         ->name('transaksi.verifikasi-bayar');
     Route::patch('transaksi/{penyewaan}/deposit', [TransaksiPembayaranController::class, 'updateDeposit'])
         ->name('transaksi.deposit');
+    Route::post('kyc/{user}/review', [KycController::class, 'review'])
+        ->name('kyc.review');
 });
 
 Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
@@ -49,6 +61,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::post('users', [UserController::class, 'store'])->name('admin.users.store');
     Route::put('users/{user}', [UserController::class, 'update'])->name('admin.users.update');
     Route::patch('users/{user}/toggle-active', [UserController::class, 'toggleActive'])->name('admin.users.toggle-active');
+    Route::patch('users/{user}/blacklist', [KycController::class, 'updateBlacklist'])->name('admin.users.blacklist');
     Route::delete('users/{user}', [UserController::class, 'destroy'])->name('admin.users.destroy');
 
     Route::get('kategori', [KategoriController::class, 'index'])->name('admin.kategori.index');

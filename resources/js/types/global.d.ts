@@ -1,5 +1,10 @@
 import type { Directive } from 'vue';
-import type { AppSettings, Auth, FlashMessages } from '@/types/auth';
+import type {
+    AppSettings,
+    Auth,
+    FlashMessages,
+    NotificationsSummary,
+} from '@/types/auth';
 
 // Extend ImportMeta interface for Vite...
 declare module 'vite/client' {
@@ -20,6 +25,7 @@ declare module '@inertiajs/core' {
             name: string;
             appSettings: AppSettings;
             auth: Auth;
+            notifications?: NotificationsSummary;
             flash: FlashMessages;
             sidebarOpen: boolean;
             [key: string]: unknown;

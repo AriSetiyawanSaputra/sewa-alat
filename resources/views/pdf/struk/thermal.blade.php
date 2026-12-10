@@ -344,7 +344,28 @@
                         Rp {{ number_format($finansial['total_denda'], 0, ',', '.') }}
                     </td>
                 </tr>
-                @if ($finansial['total_denda'] > 0)
+                @if (($finansial['denda_kerusakan'] ?? 0) > 0)
+                    <tr>
+                        <td class="muted">
+                            Denda Kerusakan / Hilang
+                            @if (! empty($finansial['keterangan_denda_kerusakan']))
+                                <br><span style="font-size: 6pt;">({{ \Illuminate\Support\Str::limit($finansial['keterangan_denda_kerusakan'], 55) }})</span>
+                            @endif
+                        </td>
+                        <td class="text-right bold" style="color: #9f1239;">
+                            Rp {{ number_format($finansial['denda_kerusakan'], 0, ',', '.') }}
+                        </td>
+                    </tr>
+                @endif
+                @if (($finansial['potongan_deposit'] ?? 0) > 0)
+                    <tr>
+                        <td class="muted">Potongan Deposit</td>
+                        <td class="text-right bold" style="color: #065f46;">
+                            - Rp {{ number_format($finansial['potongan_deposit'], 0, ',', '.') }}
+                        </td>
+                    </tr>
+                @endif
+                @if (($finansial['total_denda'] + ($finansial['denda_kerusakan'] ?? 0)) > 0)
                     <tr>
                         <td class="muted">Status Denda</td>
                         <td class="text-right">

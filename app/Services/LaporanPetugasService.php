@@ -8,6 +8,7 @@ use App\Models\PenyewaanUnit;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class LaporanPetugasService
@@ -40,13 +41,15 @@ class LaporanPetugasService
         }
 
         $penyewaan->loadMissing([
-            'penyewa:id,name,email,nik_identitas,no_hp,alamat',
+            'penyewa:id,name,email,nik_identitas,no_hp,no_whatsapp,alamat',
             'petugas:id,name',
             'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari',
             'barang.kategori:id_kategori,kode_kategori,nama_kategori,kode_warna',
             'items.barang:id_barang,id_kategori,nama_barang,merk_model,denda_per_hari',
             'units.unit:id_unit,id_barang,kode_aset,nomor_seri,lokasi_gudang,kode_rak,kondisi_fisik',
-            'pengembalian:id_pengembalian,id_penyewaan,id_petugas,tgl_kembali,hari_terlambat,total_denda,status_denda,catatan_pengembalian',
+            'units.inspeksiBefore',
+            'units.inspeksiAfter',
+            'pengembalian:id_pengembalian,id_penyewaan,id_petugas,tgl_kembali,hari_terlambat,total_denda,denda_kerusakan,keterangan_denda_kerusakan,status_denda,catatan_pengembalian',
             'pengembalian.petugas:id,name',
         ]);
 
@@ -56,7 +59,14 @@ class LaporanPetugasService
 
         $totalBiayaSewa = (float) $penyewaan->total_biaya_sewa;
         $totalDenda = $pengembalian !== null ? (float) $pengembalian->total_denda : 0.0;
-        $dendaKerusakan = (float) $penyewaan->denda_kerusakan;
+        $dendaKerusakan = $pengembalian !== null
+            ? (float) $pengembalian->denda_kerusakan
+            : (float) $penyewaan->denda_kerusakan;
+        $keteranganDendaKerusakan = $pengembalian?->keterangan_denda_kerusakan;
+        $potonganDeposit = $penyewaan->status_deposit === 'dipotong_denda'
+            ? min((float) ($penyewaan->nominal_deposit ?? 0), $totalDenda + $dendaKerusakan)
+            : 0.0;
+        $totalAkhir = max(0.0, round($totalBiayaSewa + $totalDenda + $dendaKerusakan - $potonganDeposit, 2));
 
         $items = $penyewaan->items->isNotEmpty()
             ? $penyewaan->items->map(fn (PenyewaanItem $item): array => [
@@ -82,6 +92,18 @@ class LaporanPetugasService
             'kondisi_keluar' => $pu->kondisi_keluar,
             'kondisi_kembali' => $pu->kondisi_kembali,
             'catatan_unit' => $pu->catatan_unit,
+            'inspeksi_before' => $pu->inspeksiBefore !== null ? [
+                'checklist' => $pu->inspeksiBefore->checklist_kelengkapan ?? [],
+                'kondisi' => $pu->inspeksiBefore->kondisi,
+                'catatan' => $pu->inspeksiBefore->catatan,
+                'foto_data_uri' => $this->toPublicImageDataUri($pu->inspeksiBefore->foto_path),
+            ] : null,
+            'inspeksi_after' => $pu->inspeksiAfter !== null ? [
+                'checklist' => $pu->inspeksiAfter->checklist_kelengkapan ?? [],
+                'kondisi' => $pu->inspeksiAfter->kondisi,
+                'catatan' => $pu->inspeksiAfter->catatan,
+                'foto_data_uri' => $this->toPublicImageDataUri($pu->inspeksiAfter->foto_path),
+            ] : null,
         ])->values()->all();
 
         $petugasName = $isReturned && $pengembalian?->petugas !== null
@@ -114,8 +136,10 @@ class LaporanPetugasService
                 'hari_terlambat' => $pengembalian !== null ? (int) $pengembalian->hari_terlambat : 0,
                 'total_denda' => $totalDenda,
                 'denda_kerusakan' => $dendaKerusakan,
+                'keterangan_denda_kerusakan' => $keteranganDendaKerusakan,
+                'potongan_deposit' => $potonganDeposit,
                 'status_denda' => $pengembalian !== null ? $pengembalian->status_denda : 'tidak_ada',
-                'total_akhir' => $totalBiayaSewa + $totalDenda + $dendaKerusakan,
+                'total_akhir' => $totalAkhir,
             ],
             'petugas_name' => $petugasName,
             'printed_at' => now()->settings(['locale' => 'id'])->translatedFormat('d F Y H:i'),
@@ -186,24 +210,28 @@ class LaporanPetugasService
             'total_biaya_sewa' => (float) $nonRejected->sum('total_biaya_sewa'),
             'total_biaya_lunas' => (float) $nonRejected->where('status_pembayaran', 'lunas')->sum('total_biaya_sewa'),
             'total_biaya_belum_bayar' => (float) $nonRejected->where('status_pembayaran', 'belum_bayar')->sum('total_biaya_sewa'),
-            'total_denda' => (float) $allMatching->sum(fn (Penyewaan $p): float => (float) ($p->pengembalian?->total_denda ?? 0)),
+            'total_denda' => (float) $allMatching->sum(fn (Penyewaan $p): float => (float) ($p->pengembalian?->total_denda ?? 0) + (float) ($p->pengembalian?->denda_kerusakan ?? 0)),
             'total_denda_lunas' => (float) $allMatching->sum(
-                fn (Penyewaan $p): float => $p->pengembalian?->status_denda === 'lunas' ? (float) $p->pengembalian->total_denda : 0.0,
+                fn (Penyewaan $p): float => $p->pengembalian?->status_denda === 'lunas'
+                    ? (float) $p->pengembalian->total_denda + (float) $p->pengembalian->denda_kerusakan
+                    : 0.0,
             ),
             'total_denda_belum_lunas' => (float) $allMatching->sum(
-                fn (Penyewaan $p): float => $p->pengembalian?->status_denda === 'belum_lunas' ? (float) $p->pengembalian->total_denda : 0.0,
+                fn (Penyewaan $p): float => $p->pengembalian?->status_denda === 'belum_lunas'
+                    ? (float) $p->pengembalian->total_denda + (float) $p->pengembalian->denda_kerusakan
+                    : 0.0,
             ),
         ];
 
         $listingQuery = (clone $baseQuery)
             ->with([
-                'penyewa:id,name,no_hp,nik_identitas',
+                'penyewa:id,name,no_hp,no_whatsapp,nik_identitas',
                 'petugas:id,name',
                 'barang:id_barang,id_kategori,nama_barang,merk_model,denda_per_hari',
                 'barang.kategori:id_kategori,kode_kategori,kode_warna',
                 'items.barang:id_barang,nama_barang',
                 'units.unit:id_unit,kode_aset',
-                'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,status_denda',
+                'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,denda_kerusakan,status_denda',
             ])
             ->orderByDesc('tgl_sewa')
             ->orderByDesc('id_penyewaan');
@@ -222,5 +250,26 @@ class LaporanPetugasService
                 'status_pembayaran' => $statusPembayaran,
             ],
         ];
+    }
+
+    private function toPublicImageDataUri(?string $path): ?string
+    {
+        if (! is_string($path) || $path === '' || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        $bytes = Storage::disk('public')->get($path);
+        if (! is_string($bytes) || $bytes === '') {
+            return null;
+        }
+
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => 'image/jpeg',
+        };
+
+        return 'data:'.$mime.';base64,'.base64_encode($bytes);
     }
 }
