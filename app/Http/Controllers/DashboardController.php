@@ -9,6 +9,7 @@ use App\Models\Penyewaan;
 use App\Models\StockOpname;
 use App\Models\UnitBarang;
 use App\Models\User;
+use App\Services\SettingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -16,6 +17,10 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly SettingService $settingService,
+    ) {}
+
     /**
      * Display a dynamic dashboard based on the authenticated user's role.
      */
@@ -130,7 +135,7 @@ class DashboardController extends Controller
         return Inertia::render('Penyewa/Dashboard', [
             'stats' => [
                 'transaksiAktif' => $transaksiAktif,
-                'kuotaMaksimal' => 3,
+                'kuotaMaksimal' => $this->settingService->maxActiveRentals(),
                 'totalRiwayat' => $totalRiwayat,
                 'katalogTersedia' => Barang::query()->where('stok_tersedia', '>', 0)->count(),
                 'tagihanBelumLunas' => $tagihanSewaBelumBayar + $dendaBelumLunas,

@@ -19,8 +19,8 @@ class PengembalianService
     ) {}
 
     /**
-     * Process rental return with pessimistic locking, per-unit condition tracking,
-     * automatic late fee calculation, and stock synchronization.
+     * Process rental return (single or multi-item) with pessimistic locking, per-unit condition tracking,
+     * automatic late fee calculation, deposit settlement, and stock synchronization.
      *
      * @param  array<string, mixed>  $data
      */
@@ -29,6 +29,7 @@ class PengembalianService
         return DB::transaction(function () use ($penyewaan, $petugas, $data): Pengembalian {
             /** @var Penyewaan $lockedPenyewaan */
             $lockedPenyewaan = Penyewaan::query()
+                ->with('items')
                 ->where('id_penyewaan', $penyewaan->id_penyewaan)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -45,17 +46,37 @@ class PengembalianService
                 ]);
             }
 
-            /** @var Barang $barang */
-            $barang = Barang::query()
-                ->where('id_barang', $lockedPenyewaan->id_barang)
+            // Aggregate quantities by barang_id (supports multi-item penyewaan_items & legacy Phase 1 rows)
+            /** @var array<int, int> $qtyByBarang */
+            $qtyByBarang = [];
+            if ($lockedPenyewaan->items->isNotEmpty()) {
+                foreach ($lockedPenyewaan->items as $item) {
+                    $qtyByBarang[$item->barang_id] = ($qtyByBarang[$item->barang_id] ?? 0) + (int) $item->jumlah;
+                }
+            } else {
+                $qtyByBarang[$lockedPenyewaan->id_barang] = (int) $lockedPenyewaan->jumlah_sewa;
+            }
+
+            $sortedBarangIds = array_keys($qtyByBarang);
+            sort($sortedBarangIds);
+
+            $barangsById = Barang::query()
+                ->whereIn('id_barang', $sortedBarangIds)
+                ->orderBy('id_barang')
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->get()
+                ->keyBy('id_barang');
 
             $tglKembaliRencana = Carbon::parse($lockedPenyewaan->tgl_kembali_rencana->toDateString())->startOfDay();
             $tglKembali = Carbon::parse((string) $data['tgl_kembali'])->startOfDay();
 
             $hariTerlambat = max(0, (int) $tglKembaliRencana->diffInDays($tglKembali, false));
-            $totalDenda = round($hariTerlambat * $lockedPenyewaan->jumlah_sewa * (float) $barang->denda_per_hari, 2);
+            $totalDenda = 0.0;
+            foreach ($qtyByBarang as $barangId => $qty) {
+                /** @var Barang $barang */
+                $barang = $barangsById->get($barangId);
+                $totalDenda = round($totalDenda + ($hariTerlambat * $qty * (float) $barang->denda_per_hari), 2);
+            }
 
             if ($totalDenda <= 0.0) {
                 $statusDenda = 'tidak_ada';
@@ -64,12 +85,12 @@ class PengembalianService
                 $statusDenda = $requestedFineStatus === 'lunas' ? 'lunas' : 'belum_lunas';
             }
 
-            if (in_array($barang->tipe_pelabelan, ['unit', 'bendera'], true)) {
-                $borrowedPivots = PenyewaanUnit::query()
-                    ->where('id_penyewaan', $lockedPenyewaan->id_penyewaan)
-                    ->lockForUpdate()
-                    ->get();
+            $borrowedPivots = PenyewaanUnit::query()
+                ->where('id_penyewaan', $lockedPenyewaan->id_penyewaan)
+                ->lockForUpdate()
+                ->get();
 
+            if ($borrowedPivots->isNotEmpty()) {
                 /** @var array<int, array<string, mixed>> $submittedUnits */
                 $submittedUnits = is_array($data['units'] ?? null) ? $data['units'] : [];
                 $submittedByUnitId = [];
@@ -124,12 +145,18 @@ class PengembalianService
                         }
                     }
                 }
+            }
 
-                $this->unitBarangService->syncBarangStock($barang);
-            } else {
-                $barang->update([
-                    'stok_tersedia' => min($barang->stok_total, $barang->stok_tersedia + $lockedPenyewaan->jumlah_sewa),
-                ]);
+            foreach ($qtyByBarang as $barangId => $qty) {
+                /** @var Barang $barang */
+                $barang = $barangsById->get($barangId);
+                if (in_array($barang->tipe_pelabelan, ['unit', 'bendera'], true)) {
+                    $this->unitBarangService->syncBarangStock($barang);
+                } else {
+                    $barang->update([
+                        'stok_tersedia' => min($barang->stok_total, $barang->stok_tersedia + $qty),
+                    ]);
+                }
             }
 
             $pengembalian = Pengembalian::query()->create([
@@ -147,6 +174,14 @@ class PengembalianService
             $penyewaanUpdates = ['status' => 'dikembalikan'];
             if (($data['status_pembayaran'] ?? null) === 'lunas') {
                 $penyewaanUpdates['status_pembayaran'] = 'lunas';
+            }
+
+            if (
+                $lockedPenyewaan->jenis_jaminan !== 'tanpa_jaminan'
+                && isset($data['status_deposit'])
+                && in_array($data['status_deposit'], ['ditahan', 'dikembalikan', 'dipotong_denda'], true)
+            ) {
+                $penyewaanUpdates['status_deposit'] = $data['status_deposit'];
             }
 
             $lockedPenyewaan->update($penyewaanUpdates);

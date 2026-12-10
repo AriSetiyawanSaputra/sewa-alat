@@ -4,9 +4,12 @@ use App\Http\Controllers\Admin\BarangController;
 use App\Http\Controllers\Admin\KategoriController;
 use App\Http\Controllers\Admin\LaporanController;
 use App\Http\Controllers\Admin\LogAktivitasController;
+use App\Http\Controllers\Admin\PaketBundlingController;
+use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\StikerQrController;
 use App\Http\Controllers\Admin\UnitBarangController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Penyewa\KatalogController;
 use App\Http\Controllers\Penyewa\PenyewaanController;
@@ -15,11 +18,19 @@ use App\Http\Controllers\Petugas\LaporanPetugasController;
 use App\Http\Controllers\Petugas\PengembalianController;
 use App\Http\Controllers\Petugas\ScannerController;
 use App\Http\Controllers\Petugas\StockOpnameController;
+use App\Http\Controllers\PrivateFileController;
 use App\Http\Controllers\PublicCatalogController;
 use App\Http\Controllers\StrukTransaksiController;
+use App\Http\Controllers\TransaksiPembayaranController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicCatalogController::class, 'index'])->name('home');
+Route::get('katalog/{barang}/ketersediaan', [AvailabilityController::class, 'barang'])->name('katalog.ketersediaan');
+
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('private-files/bukti-bayar/{penyewaan}', [PrivateFileController::class, 'buktiBayar'])
+        ->name('private-files.bukti-bayar');
+});
 
 Route::middleware(['auth', 'verified', 'role:admin,petugas,penyewa'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -27,6 +38,10 @@ Route::middleware(['auth', 'verified', 'role:admin,petugas,penyewa'])->group(fun
 
 Route::middleware(['auth', 'verified', 'role:petugas,admin'])->group(function () {
     Route::get('struk/{penyewaan}', [StrukTransaksiController::class, 'show'])->name('struk.show');
+    Route::post('transaksi/{penyewaan}/verifikasi-bayar', [TransaksiPembayaranController::class, 'verifyBuktiBayar'])
+        ->name('transaksi.verifikasi-bayar');
+    Route::patch('transaksi/{penyewaan}/deposit', [TransaksiPembayaranController::class, 'updateDeposit'])
+        ->name('transaksi.deposit');
 });
 
 Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
@@ -61,6 +76,14 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
     Route::get('laporan/berita-acara-opname/{stockOpname}', [LaporanController::class, 'beritaAcaraOpname'])->name('admin.laporan.berita-acara-opname');
 
     Route::get('log-aktivitas', [LogAktivitasController::class, 'index'])->name('admin.log-aktivitas.index');
+
+    Route::get('pengaturan', [SettingController::class, 'index'])->name('admin.settings.index');
+    Route::post('pengaturan', [SettingController::class, 'update'])->name('admin.settings.update');
+
+    Route::get('paket-bundling', [PaketBundlingController::class, 'index'])->name('admin.paket-bundling.index');
+    Route::post('paket-bundling', [PaketBundlingController::class, 'store'])->name('admin.paket-bundling.store');
+    Route::put('paket-bundling/{paketBundling}', [PaketBundlingController::class, 'update'])->name('admin.paket-bundling.update');
+    Route::delete('paket-bundling/{paketBundling}', [PaketBundlingController::class, 'destroy'])->name('admin.paket-bundling.destroy');
 });
 
 Route::middleware(['auth', 'verified', 'role:petugas'])->group(function () {
@@ -94,6 +117,8 @@ Route::middleware(['auth', 'verified', 'role:penyewa'])->group(function () {
     Route::get('penyewaan-saya', [PenyewaanController::class, 'index'])->name('penyewa.penyewaan.index');
     Route::get('ajukan-sewa', [PenyewaanController::class, 'create'])->name('penyewa.penyewaan.create');
     Route::post('ajukan-sewa', [PenyewaanController::class, 'store'])->name('penyewa.penyewaan.store');
+    Route::post('penyewaan-saya/{penyewaan}/bukti-bayar', [PenyewaanController::class, 'uploadBuktiBayar'])
+        ->name('penyewa.penyewaan.bukti-bayar');
 });
 
 require __DIR__.'/settings.php';

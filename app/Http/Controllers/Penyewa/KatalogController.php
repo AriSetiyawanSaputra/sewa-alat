@@ -5,15 +5,20 @@ namespace App\Http\Controllers\Penyewa;
 use App\Http\Controllers\Controller;
 use App\Models\Barang;
 use App\Models\Kategori;
+use App\Models\PaketBundling;
 use App\Models\Penyewaan;
 use App\Models\User;
-use App\Services\PenyewaanService;
+use App\Services\SettingService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class KatalogController extends Controller
 {
+    public function __construct(
+        private readonly SettingService $settingService,
+    ) {}
+
     public function index(Request $request): Response
     {
         /** @var User $user */
@@ -49,12 +54,23 @@ class KatalogController extends Controller
             ->whereIn('status', ['menunggu', 'disetujui'])
             ->count();
 
+        $paketBundlings = PaketBundling::query()
+            ->with([
+                'items.barang:id_barang,id_kategori,nama_barang,merk_model,tarif_sewa_harian,denda_per_hari,stok_tersedia,foto',
+                'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
+            ])
+            ->where('is_active', true)
+            ->orderBy('nama_paket')
+            ->get();
+
         return Inertia::render('Penyewa/Katalog/Index', [
             'barangs' => $barangs,
             'kategoris' => $kategoris,
+            'paketBundlings' => $paketBundlings,
+            'today' => now()->toDateString(),
             'quota' => [
                 'active' => $activeRentals,
-                'max' => PenyewaanService::MAX_ACTIVE_RENTALS,
+                'max' => $this->settingService->maxActiveRentals(),
             ],
             'filters' => [
                 'search' => $search,

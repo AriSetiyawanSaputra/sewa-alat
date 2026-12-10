@@ -24,6 +24,7 @@ class StorePengembalianRequest extends FormRequest
             'tgl_kembali' => ['required', 'date'],
             'status_denda' => ['nullable', Rule::in(['belum_lunas', 'lunas'])],
             'status_pembayaran' => ['nullable', Rule::in(['belum_bayar', 'lunas'])],
+            'status_deposit' => ['nullable', Rule::in(['ditahan', 'dikembalikan', 'dipotong_denda'])],
             'catatan_pengembalian' => ['nullable', 'string', 'max:1000'],
             'units' => ['present', 'array'],
             'units.*.id_unit' => ['required', 'integer', Rule::exists('unit_barang', 'id_unit')],

@@ -38,6 +38,7 @@ class AntreanPenyewaanController extends Controller
                 'penyewa:id,name,email,no_hp,nik_identitas',
                 'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,stok_tersedia',
                 'barang.kategori:id_kategori,kode_kategori,kode_warna',
+                'items.barang:id_barang,nama_barang,tipe_pelabelan',
                 'units.unit:id_unit,kode_aset,lokasi_gudang,kode_rak',
             ])
             ->when($tab === 'menunggu', fn ($q) => $q->where('status', 'menunggu'))
@@ -77,15 +78,23 @@ class AntreanPenyewaanController extends Controller
             'petugas:id,name',
             'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari,stok_tersedia',
             'barang.kategori:id_kategori,kode_kategori,nama_kategori,kode_warna',
-            'units.unit:id_unit,kode_aset,nomor_seri,lokasi_gudang,kode_rak,status_unit,kondisi_fisik',
+            'items.barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari,stok_tersedia',
+            'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
+            'units.unit:id_unit,id_barang,kode_aset,nomor_seri,lokasi_gudang,kode_rak,status_unit,kondisi_fisik',
             'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,status_denda,catatan_pengembalian',
         ]);
 
+        $barangIds = $penyewaan->items->isNotEmpty()
+            ? $penyewaan->items->pluck('barang_id')->unique()->values()->all()
+            : [$penyewaan->id_barang];
+
         $availableUnits = UnitBarang::query()
-            ->where('id_barang', $penyewaan->id_barang)
+            ->with('barang:id_barang,nama_barang')
+            ->whereIn('id_barang', $barangIds)
             ->where('status_unit', 'tersedia')
+            ->orderBy('id_barang')
             ->orderBy('kode_aset')
-            ->get(['id_unit', 'kode_aset', 'nomor_seri', 'lokasi_gudang', 'kode_rak', 'kondisi_fisik']);
+            ->get(['id_unit', 'id_barang', 'kode_aset', 'nomor_seri', 'lokasi_gudang', 'kode_rak', 'kondisi_fisik']);
 
         return Inertia::render('Petugas/Antrean/Show', [
             'penyewaan' => $penyewaan,
@@ -100,7 +109,7 @@ class AntreanPenyewaanController extends Controller
         /** @var User $petugas */
         $petugas = $request->user();
 
-        /** @var array{unit_ids: array<int, int|string>, status_pembayaran: string} $validated */
+        /** @var array{unit_ids: array<int, int|string>, status_pembayaran: string, jenis_jaminan?: string|null, nominal_deposit?: int|float|string|null} $validated */
         $validated = $request->validated();
 
         $approved = $this->penyewaanService->approve(
@@ -108,6 +117,10 @@ class AntreanPenyewaanController extends Controller
             $petugas,
             $validated['unit_ids'],
             $validated['status_pembayaran'],
+            [
+                'jenis_jaminan' => $validated['jenis_jaminan'] ?? null,
+                'nominal_deposit' => $validated['nominal_deposit'] ?? null,
+            ],
         );
 
         return redirect()

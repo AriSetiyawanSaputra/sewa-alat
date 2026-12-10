@@ -44,6 +44,13 @@ type PenyewaanForReturn = {
     tgl_kembali_rencana: string;
     total_biaya_sewa: string;
     status_pembayaran: 'belum_bayar' | 'lunas';
+    jenis_jaminan?: 'tanpa_jaminan' | 'ktp_sim' | 'deposit_uang';
+    nominal_deposit?: string;
+    status_deposit?:
+        | 'tidak_ada'
+        | 'ditahan'
+        | 'dikembalikan'
+        | 'dipotong_denda';
     penyewa: {
         name: string;
         no_hp: string | null;
@@ -53,6 +60,15 @@ type PenyewaanForReturn = {
         tipe_pelabelan: 'unit' | 'boks' | 'bendera';
         denda_per_hari: string;
     } | null;
+    items?: {
+        id: number;
+        barang_id: number;
+        jumlah: number;
+        barang: {
+            nama_barang: string;
+            denda_per_hari: string;
+        } | null;
+    }[];
     units: BorrowedUnit[];
 };
 
@@ -76,6 +92,14 @@ const form = useForm({
     tgl_kembali: props.today,
     status_denda: 'belum_lunas' as 'belum_lunas' | 'lunas',
     status_pembayaran: props.penyewaan.status_pembayaran,
+    status_deposit: (props.penyewaan.jenis_jaminan &&
+    props.penyewaan.jenis_jaminan !== 'tanpa_jaminan'
+        ? 'dikembalikan'
+        : 'tidak_ada') as
+        | 'tidak_ada'
+        | 'ditahan'
+        | 'dikembalikan'
+        | 'dipotong_denda',
     catatan_pengembalian: '',
     units: props.penyewaan.units.map((u) => ({
         id_unit: u.id_unit,
@@ -141,6 +165,17 @@ const hariTerlambat = computed<number>(() => {
 });
 
 const estimasiDenda = computed<number>(() => {
+    if (props.penyewaan.items && props.penyewaan.items.length > 0) {
+        return props.penyewaan.items.reduce(
+            (sum, item) =>
+                sum +
+                hariTerlambat.value *
+                    item.jumlah *
+                    Number(item.barang?.denda_per_hari ?? 0),
+            0,
+        );
+    }
+
     const rate = Number(props.penyewaan.barang?.denda_per_hari ?? 0);
 
     return hariTerlambat.value * props.penyewaan.jumlah_sewa * rate;
@@ -513,6 +548,69 @@ function submitReturn(): void {
                         ) sudah Lunas
                     </span>
                 </label>
+
+                <!-- Deposit / Collateral Settlement Control -->
+                <div
+                    v-if="
+                        penyewaan.jenis_jaminan &&
+                        penyewaan.jenis_jaminan !== 'tanpa_jaminan'
+                    "
+                    class="grid gap-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5"
+                >
+                    <Label class="text-xs font-bold text-blue-900">
+                        Status Pengembalian Jaminan (
+                        {{
+                            penyewaan.jenis_jaminan === 'deposit_uang'
+                                ? 'Deposit Uang'
+                                : 'KTP / SIM Asli'
+                        }}
+                        <span v-if="penyewaan.jenis_jaminan === 'deposit_uang'">
+                            ·
+                            <CurrencyText
+                                :amount="penyewaan.nominal_deposit ?? 0"
+                            />
+                        </span>
+                        )
+                    </Label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button
+                            type="button"
+                            class="min-h-[42px] rounded-xl border px-2 text-xs font-semibold transition"
+                            :class="
+                                form.status_deposit === 'dikembalikan'
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                            "
+                            @click="form.status_deposit = 'dikembalikan'"
+                        >
+                            Dikembalikan
+                        </button>
+                        <button
+                            type="button"
+                            class="min-h-[42px] rounded-xl border px-2 text-xs font-semibold transition"
+                            :class="
+                                form.status_deposit === 'dipotong_denda'
+                                    ? 'border-amber-600 bg-amber-50 text-amber-800 ring-2 ring-amber-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                            "
+                            @click="form.status_deposit = 'dipotong_denda'"
+                        >
+                            Dipotong Denda
+                        </button>
+                        <button
+                            type="button"
+                            class="min-h-[42px] rounded-xl border px-2 text-xs font-semibold transition"
+                            :class="
+                                form.status_deposit === 'ditahan'
+                                    ? 'border-blue-600 bg-blue-100 text-blue-800 ring-2 ring-blue-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600'
+                            "
+                            @click="form.status_deposit = 'ditahan'"
+                        >
+                            Masih Ditahan
+                        </button>
+                    </div>
+                </div>
 
                 <div class="grid gap-1.5">
                     <Label

@@ -1,5 +1,5 @@
 import type { Directive } from 'vue';
-import type { Auth, FlashMessages } from '@/types/auth';
+import type { AppSettings, Auth, FlashMessages } from '@/types/auth';
 
 // Extend ImportMeta interface for Vite...
 declare module 'vite/client' {
@@ -18,6 +18,7 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            appSettings: AppSettings;
             auth: Auth;
             flash: FlashMessages;
             sidebarOpen: boolean;

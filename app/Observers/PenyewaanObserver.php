@@ -60,6 +60,52 @@ class PenyewaanObserver
                 ),
             );
         }
+
+        if ($penyewaan->wasChanged('bukti_bayar_path') && $penyewaan->bukti_bayar_path !== null) {
+            $this->record(
+                aksi: 'UNGGAH_BUKTI_BAYAR',
+                penyewaan: $penyewaan,
+                deskripsi: sprintf(
+                    'Bukti pembayaran (%s) diunggah untuk transaksi %s.',
+                    strtoupper($penyewaan->metode_pembayaran),
+                    $penyewaan->kode_transaksi,
+                ),
+            );
+        }
+
+        if (
+            $penyewaan->wasChanged('status_verifikasi_bayar')
+            && in_array($penyewaan->status_verifikasi_bayar, ['terverifikasi', 'ditolak'], true)
+        ) {
+            $suffix = $penyewaan->catatan_verifikasi_bayar !== null && $penyewaan->catatan_verifikasi_bayar !== ''
+                ? " Catatan: {$penyewaan->catatan_verifikasi_bayar}"
+                : '';
+
+            $this->record(
+                aksi: 'VERIFIKASI_BAYAR_'.strtoupper($penyewaan->status_verifikasi_bayar),
+                penyewaan: $penyewaan,
+                deskripsi: sprintf(
+                    'Verifikasi bukti bayar transaksi %s berstatus %s.%s',
+                    $penyewaan->kode_transaksi,
+                    $penyewaan->status_verifikasi_bayar,
+                    $suffix,
+                ),
+            );
+        }
+
+        if ($penyewaan->wasChanged(['jenis_jaminan', 'nominal_deposit', 'status_deposit'])) {
+            $this->record(
+                aksi: 'UPDATE_DEPOSIT',
+                penyewaan: $penyewaan,
+                deskripsi: sprintf(
+                    'Data jaminan/deposit transaksi %s diperbarui (%s, Rp %s, status: %s).',
+                    $penyewaan->kode_transaksi,
+                    $penyewaan->jenis_jaminan,
+                    number_format((float) $penyewaan->nominal_deposit, 0, ',', '.'),
+                    $penyewaan->status_deposit,
+                ),
+            );
+        }
     }
 
     private function record(string $aksi, Penyewaan $penyewaan, string $deskripsi): void

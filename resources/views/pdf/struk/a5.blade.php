@@ -243,9 +243,14 @@
     <table class="header-table">
         <tr>
             <td>
-                <div class="brand">SEWAALAT</div>
+                <div class="brand">{{ strtoupper($store['nama_toko'] ?? 'SEWAALAT') }}</div>
                 <div class="doc-title">{{ $document_title }}</div>
-                <div class="doc-sub">{{ $document_subtitle }}</div>
+                <div class="doc-sub">
+                    {{ $document_subtitle }}
+                    @if (! empty($store['alamat_gudang']))
+                        &middot; {{ $store['alamat_gudang'] }}
+                    @endif
+                </div>
             </td>
             <td class="qr-cell">
                 <img src="{{ $qr_data_uri }}" alt="QR {{ $penyewaan->kode_transaksi }}" class="qr-img">
@@ -329,6 +334,36 @@
         </tr>
     </table>
 
+    <!-- Rincian Item Sewa (Multi-Item / Paket Bundling) -->
+    <div class="section-heading">Rincian Item Sewa ({{ count($items) }} item &middot; {{ $finansial['jumlah_sewa'] }} unit)</div>
+    <table class="items">
+        <thead>
+            <tr>
+                <th style="width: 7%;" class="text-center">No</th>
+                <th style="width: 41%;">Nama Barang / Paket</th>
+                <th style="width: 12%;" class="text-center">Qty</th>
+                <th style="width: 18%;" class="text-right">Tarif / Hari</th>
+                <th style="width: 22%;" class="text-right">Subtotal</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($items as $i => $item)
+                <tr>
+                    <td class="text-center">{{ $i + 1 }}</td>
+                    <td>
+                        <strong>{{ $item['nama_barang'] }}</strong>
+                        @if ($item['nama_paket'])
+                            <br><span class="muted" style="font-size: 6.5pt;">Paket: {{ $item['nama_paket'] }}</span>
+                        @endif
+                    </td>
+                    <td class="text-center">{{ $item['jumlah'] }}</td>
+                    <td class="text-right">Rp {{ number_format($item['tarif_harian'], 0, ',', '.') }}</td>
+                    <td class="text-right bold">Rp {{ number_format($item['subtotal'], 0, ',', '.') }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+
     <!-- Physical Units Table -->
     <div class="section-heading">Daftar Unit Fisik ({{ count($units) }} unit tercatat)</div>
     <table class="items">
@@ -370,34 +405,40 @@
     </table>
 
     <!-- Financial Summary -->
-    <div class="section-heading">Rincian Finansial</div>
+    <div class="section-heading">Rincian Finansial &amp; Jaminan</div>
     <table class="finance">
         <tr>
             <td style="width: 65%;">
-                Biaya Sewa
-                <span class="muted">
-                    (Rp {{ number_format($finansial['tarif_sewa_harian'], 0, ',', '.') }} &times; {{ $finansial['durasi_hari'] }} hari &times; {{ $finansial['jumlah_sewa'] }} unit)
-                </span>
+                Total Biaya Sewa
+                <span class="muted">({{ count($items) }} item &middot; {{ $finansial['durasi_hari'] }} hari &middot; {{ $finansial['jumlah_sewa'] }} unit)</span>
             </td>
             <td class="text-right bold" style="width: 35%;">
                 Rp {{ number_format($finansial['total_biaya_sewa'], 0, ',', '.') }}
             </td>
         </tr>
         <tr>
-            <td>Status Pembayaran Sewa</td>
+            <td>Metode &amp; Status Pembayaran</td>
             <td class="text-right">
+                <span class="muted" style="margin-right: 4px;">{{ strtoupper($finansial['metode_pembayaran']) }}</span>
                 <span class="badge {{ $finansial['status_pembayaran'] === 'lunas' ? 'badge-emerald' : 'badge-amber' }}">
                     {{ $finansial['status_pembayaran'] === 'lunas' ? 'LUNAS' : 'BELUM BAYAR' }}
                 </span>
             </td>
         </tr>
+        @if ($finansial['jenis_jaminan'] !== 'tanpa_jaminan')
+            <tr>
+                <td>Jaminan / Deposit</td>
+                <td class="text-right bold">
+                    {{ $finansial['jenis_jaminan'] === 'deposit_uang' ? 'Deposit Uang Rp '.number_format($finansial['nominal_deposit'], 0, ',', '.') : 'KTP / SIM Asli' }}
+                    <span class="muted">({{ strtoupper(str_replace('_', ' ', $finansial['status_deposit'])) }})</span>
+                </td>
+            </tr>
+        @endif
         @if ($is_returned)
             <tr>
                 <td>
                     Denda Keterlambatan
-                    <span class="muted">
-                        ({{ $finansial['hari_terlambat'] }} hari &times; {{ $finansial['jumlah_sewa'] }} unit &times; Rp {{ number_format($finansial['denda_per_hari'], 0, ',', '.') }})
-                    </span>
+                    <span class="muted">({{ $finansial['hari_terlambat'] }} hari terlambat)</span>
                 </td>
                 <td class="text-right bold" style="color: {{ $finansial['total_denda'] > 0 ? '#9f1239' : '#065f46' }};">
                     Rp {{ number_format($finansial['total_denda'], 0, ',', '.') }}
@@ -428,9 +469,10 @@
     <!-- Terms & Policy Note -->
     <div class="policy-box">
         <strong>Ketentuan Sewa &amp; Keterlambatan:</strong>
-        Penyewa menyatakan menerima/mengembalikan seluruh unit sesuai daftar di atas. Keterlambatan pengembalian dikenakan denda sebesar
-        <strong>Rp {{ number_format($finansial['denda_per_hari'], 0, ',', '.') }} per unit per hari</strong>.
-        Kerusakan akibat kelalaian atau kehilangan unit menjadi tanggung jawab penyewa sesuai ketentuan SewaAlat.
+        {{ $store['footer_struk'] ?? 'Penyewa menyatakan menerima/mengembalikan seluruh unit sesuai daftar di atas.' }}
+        @if (! empty($store['no_whatsapp']))
+            Hubungi WA Admin: <strong>{{ $store['no_whatsapp'] }}</strong>.
+        @endif
     </div>
 
     <!-- Dual Signature Block -->

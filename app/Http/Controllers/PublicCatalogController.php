@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Barang;
 use App\Models\Kategori;
+use App\Models\PaketBundling;
 use App\Models\UnitBarang;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,9 +47,19 @@ class PublicCatalogController extends Controller
             ->paginate(9)
             ->withQueryString();
 
+        $paketBundlings = PaketBundling::query()
+            ->with([
+                'items.barang:id_barang,id_kategori,nama_barang,tarif_sewa_harian,stok_tersedia,foto',
+                'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
+            ])
+            ->where('is_active', true)
+            ->orderBy('nama_paket')
+            ->get();
+
         return Inertia::render('Welcome', [
             'kategoris' => $kategoris,
             'barangs' => $barangs,
+            'paketBundlings' => $paketBundlings,
             'stats' => [
                 'totalJenisAlat' => Barang::query()->count(),
                 'totalUnitTersedia' => UnitBarang::query()->where('status_unit', 'tersedia')->count(),

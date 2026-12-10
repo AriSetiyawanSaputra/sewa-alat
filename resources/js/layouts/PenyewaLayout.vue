@@ -9,6 +9,7 @@ import {
     OctagonAlert,
     PackagePlus,
     QrCode,
+    ShoppingCart,
     Store,
     X,
 } from '@lucide/vue';
@@ -32,6 +33,7 @@ import {
 import UserMenuContent from '@/components/UserMenuContent.vue';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { useInitials } from '@/composables/useInitials';
+import { useRentalCart } from '@/composables/useRentalCart';
 import { dashboard } from '@/routes';
 import { index as katalogIndex } from '@/routes/penyewa/katalog';
 import {
@@ -51,9 +53,16 @@ withDefaults(
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
-const appName = computed(() => (page.props.name as string) || 'SewaAlat');
+const appSettings = computed(() => page.props.appSettings);
+const appName = computed(
+    () =>
+        appSettings.value?.nama_toko ||
+        (page.props.name as string) ||
+        'SewaAlat',
+);
 const { isCurrentUrl } = useCurrentUrl();
 const { getInitials } = useInitials();
+const { totalCount: cartCount } = useRentalCart();
 
 const mobileMenuOpen = ref(false);
 
@@ -210,8 +219,13 @@ watch(
                         "
                     >
                         <Link :href="ajukanSewaCreate()">
-                            <PackagePlus class="size-4" />
-                            Ajukan Sewa
+                            <ShoppingCart v-if="cartCount > 0" class="size-4" />
+                            <PackagePlus v-else class="size-4" />
+                            <span>{{
+                                cartCount > 0
+                                    ? `Keranjang (${cartCount})`
+                                    : 'Ajukan Sewa'
+                            }}</span>
                         </Link>
                     </Button>
 

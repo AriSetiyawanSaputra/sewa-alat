@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Models\Pengembalian;
 use App\Models\Penyewaan;
+use App\Models\Setting;
 use App\Models\UnitBarang;
 use App\Observers\PengembalianObserver;
 use App\Observers\PenyewaanObserver;
+use App\Observers\SettingObserver;
 use App\Observers\UnitBarangObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -41,6 +43,7 @@ class AppServiceProvider extends ServiceProvider
         Penyewaan::observe(PenyewaanObserver::class);
         Pengembalian::observe(PengembalianObserver::class);
         UnitBarang::observe(UnitBarangObserver::class);
+        Setting::observe(SettingObserver::class);
     }
 
     /**

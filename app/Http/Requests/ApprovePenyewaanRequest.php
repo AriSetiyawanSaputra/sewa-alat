@@ -24,6 +24,8 @@ class ApprovePenyewaanRequest extends FormRequest
             'unit_ids' => ['present', 'array'],
             'unit_ids.*' => ['required', 'integer', 'distinct', Rule::exists('unit_barang', 'id_unit')->whereNull('deleted_at')],
             'status_pembayaran' => ['required', Rule::in(['belum_bayar', 'lunas'])],
+            'jenis_jaminan' => ['nullable', 'string', Rule::in(['tanpa_jaminan', 'ktp_sim', 'deposit_uang'])],
+            'nominal_deposit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ];
     }
 }

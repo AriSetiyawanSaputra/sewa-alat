@@ -38,7 +38,8 @@ class StrukTransaksiController extends Controller
         } else {
             // 80mm = 226.77pt width; dynamic vertical height prevents awkward mid-receipt page breaks
             $unitCount = count($data['units']);
-            $heightPt = 580 + ($unitCount * 26) + ($data['is_returned'] ? 95 : 0);
+            $itemCount = count($data['items']);
+            $heightPt = 600 + ($unitCount * 26) + ($itemCount * 28) + ($data['is_returned'] ? 95 : 0);
 
             $pdf = Pdf::loadView('pdf.struk.thermal', $data)
                 ->setPaper([0, 0, 226.77, $heightPt], 'portrait')

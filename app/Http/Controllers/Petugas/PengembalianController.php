@@ -75,7 +75,8 @@ class PengembalianController extends Controller
             'penyewa:id,name,email,no_hp,nik_identitas',
             'barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,tarif_sewa_harian,denda_per_hari',
             'barang.kategori:id_kategori,kode_kategori,kode_warna',
-            'units.unit:id_unit,kode_aset,nomor_seri,lokasi_gudang,kode_rak,kondisi_fisik',
+            'items.barang:id_barang,nama_barang,denda_per_hari,tipe_pelabelan',
+            'units.unit:id_unit,id_barang,kode_aset,nomor_seri,lokasi_gudang,kode_rak,kondisi_fisik',
         ]);
 
         return Inertia::render('Petugas/Pengembalian/Process', [

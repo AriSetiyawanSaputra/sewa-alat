@@ -104,4 +104,20 @@ class Barang extends Model
     {
         return $this->hasMany(Penyewaan::class, 'id_barang', 'id_barang');
     }
+
+    /**
+     * @return HasMany<PenyewaanItem, $this>
+     */
+    public function penyewaanItems(): HasMany
+    {
+        return $this->hasMany(PenyewaanItem::class, 'barang_id', 'id_barang');
+    }
+
+    /**
+     * @return HasMany<PaketBundlingItem, $this>
+     */
+    public function paketBundlingItems(): HasMany
+    {
+        return $this->hasMany(PaketBundlingItem::class, 'barang_id', 'id_barang');
+    }
 }

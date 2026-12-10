@@ -6,6 +6,7 @@ import {
     Boxes,
     Calculator,
     Eye,
+    Layers,
     LayoutGrid,
     LogIn,
     Menu,
@@ -26,6 +27,7 @@ import PaginationLinks, {
 import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
 import BarangCard from '@/components/shared/BarangCard.vue';
 import CurrencyText from '@/components/shared/CurrencyText.vue';
+import DateAvailabilityChecker from '@/components/shared/DateAvailabilityChecker.vue';
 import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -81,19 +83,40 @@ type PaginatedBarangs = {
     total: number;
 };
 
-const props = defineProps<{
-    kategoris: PublicKategori[];
-    barangs: PaginatedBarangs;
-    stats: {
-        totalJenisAlat: number;
-        totalUnitTersedia: number;
-        totalKategori: number;
-    };
-    filters: {
-        search: string;
-        kategori_id: string;
-    };
-}>();
+type PublicPaket = {
+    id_paket: number;
+    nama_paket: string;
+    deskripsi: string | null;
+    harga_paket_per_hari: string;
+    items: {
+        id: number;
+        jumlah: number;
+        barang: {
+            nama_barang: string;
+            tarif_sewa_harian: string;
+        } | null;
+    }[];
+};
+
+const props = withDefaults(
+    defineProps<{
+        kategoris: PublicKategori[];
+        barangs: PaginatedBarangs;
+        paketBundlings?: PublicPaket[];
+        stats: {
+            totalJenisAlat: number;
+            totalUnitTersedia: number;
+            totalKategori: number;
+        };
+        filters: {
+            search: string;
+            kategori_id: string;
+        };
+    }>(),
+    {
+        paketBundlings: () => [],
+    },
+);
 
 const page = usePage();
 const authUser = computed(() => page.props.auth?.user ?? null);
@@ -637,6 +660,102 @@ const steps = [
                 </div>
             </section>
 
+            <!-- Section Paket Bundling Hemat -->
+            <section
+                v-if="paketBundlings.length > 0"
+                class="border-b border-slate-200/80 bg-blue-50/40 py-12 md:py-14"
+            >
+                <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                    <div
+                        class="mb-7 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"
+                    >
+                        <div>
+                            <p
+                                class="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-blue-600 uppercase"
+                            >
+                                <Layers class="size-3.5" />
+                                Paket Bundling Hemat
+                            </p>
+                            <h2
+                                class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+                            >
+                                Paket Siap Produksi Lebih Hemat
+                            </h2>
+                        </div>
+                        <Button as-child variant="outline" size="sm">
+                            <Link :href="authUser ? rentActionHref() : login()">
+                                Checkout Paket →
+                            </Link>
+                        </Button>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+                        <article
+                            v-for="paket in paketBundlings"
+                            :key="paket.id_paket"
+                            class="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition hover:border-blue-200 hover:shadow-md"
+                        >
+                            <div>
+                                <div
+                                    class="flex items-start justify-between gap-3"
+                                >
+                                    <div>
+                                        <h3
+                                            class="text-base font-bold text-slate-900"
+                                        >
+                                            {{ paket.nama_paket }}
+                                        </h3>
+                                        <p
+                                            v-if="paket.deskripsi"
+                                            class="mt-1 text-xs leading-relaxed text-slate-500"
+                                        >
+                                            {{ paket.deskripsi }}
+                                        </p>
+                                    </div>
+                                    <CurrencyText
+                                        :amount="paket.harga_paket_per_hari"
+                                        suffix="/hari"
+                                        class="shrink-0 text-base font-bold text-blue-700 tabular-nums"
+                                    />
+                                </div>
+                                <div class="mt-3.5 flex flex-wrap gap-1.5">
+                                    <span
+                                        v-for="item in paket.items"
+                                        :key="item.id"
+                                        class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700"
+                                    >
+                                        {{ item.barang?.nama_barang ?? '-' }} ×
+                                        {{ item.jumlah }}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-2">
+                                <Button
+                                    as-child
+                                    class="w-full rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700"
+                                >
+                                    <Link
+                                        :href="
+                                            authUser &&
+                                            authUser.role === 'penyewa'
+                                                ? penyewaSewaCreate({
+                                                      query: {
+                                                          id_paket:
+                                                              paket.id_paket,
+                                                      },
+                                                  })
+                                                : login()
+                                        "
+                                    >
+                                        Sewa Paket Ini
+                                    </Link>
+                                </Button>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </section>
+
             <!-- Section Katalog Alat Publik Interaktif -->
             <section
                 id="katalog"
@@ -1030,6 +1149,10 @@ const steps = [
                             />
                         </div>
                     </div>
+
+                    <DateAvailabilityChecker
+                        :barang-id="detailBarang.id_barang"
+                    />
 
                     <div class="space-y-2 text-xs text-slate-600">
                         <div class="flex items-center gap-2">

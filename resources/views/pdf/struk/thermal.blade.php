@@ -179,8 +179,14 @@
 <body>
     <!-- Header -->
     <div class="header">
-        <div class="brand">SEWAALAT</div>
-        <div class="tagline">Penyewaan &amp; Pelacakan Inventaris Alat QR</div>
+        <div class="brand" style="color: #1d4ed8;">{{ strtoupper($store['nama_toko'] ?? 'SEWAALAT') }}</div>
+        <div class="tagline">{{ $store['tagline_toko'] ?? 'Penyewaan & Pelacakan Inventaris Alat QR' }}</div>
+        @if (! empty($store['alamat_gudang']))
+            <div class="tagline">{{ $store['alamat_gudang'] }}</div>
+        @endif
+        @if (! empty($store['no_whatsapp']))
+            <div class="tagline">WA: {{ $store['no_whatsapp'] }}</div>
+        @endif
         <div class="doc-badge">{{ $document_title }}</div>
     </div>
 
@@ -251,18 +257,28 @@
 
     <!-- Rincian Alat & Unit Fisik -->
     <div class="section">
-        <div class="section-title">Rincian Alat &amp; Unit Fisik</div>
-        <div class="bold" style="font-size: 7.8pt;">
-            {{ $penyewaan->barang?->nama_barang ?? '-' }}
-        </div>
-        <div class="muted" style="font-size: 6.8pt;">
-            Jumlah: <strong>{{ $finansial['jumlah_sewa'] }} unit</strong>
-            @if ($penyewaan->barang?->kategori)
-                &middot; {{ $penyewaan->barang->kategori->nama_kategori }}
-            @endif
-        </div>
+        <div class="section-title">Rincian Item Sewa ({{ count($items) }} item &middot; {{ $finansial['jumlah_sewa'] }} unit)</div>
+        <table class="units" style="margin-top: 2px;">
+            @foreach ($items as $item)
+                <tr>
+                    <td style="width: 62%;">
+                        <span class="bold">{{ $item['nama_barang'] }}</span>
+                        @if ($item['nama_paket'])
+                            <br><span class="muted" style="font-size: 6pt;">Paket: {{ $item['nama_paket'] }}</span>
+                        @endif
+                        <br><span class="muted" style="font-size: 6.2pt;">
+                            {{ $item['jumlah'] }} unit &times; {{ $finansial['durasi_hari'] }} hr &times; Rp {{ number_format($item['tarif_harian'], 0, ',', '.') }}
+                        </span>
+                    </td>
+                    <td class="text-right bold" style="width: 38%; vertical-align: bottom;">
+                        Rp {{ number_format($item['subtotal'], 0, ',', '.') }}
+                    </td>
+                </tr>
+            @endforeach
+        </table>
 
         @if (count($units) > 0)
+            <div class="section-title" style="margin-top: 6px;">Unit Fisik Terpindai</div>
             <table class="units">
                 @foreach ($units as $u)
                     <tr>
@@ -289,20 +305,17 @@
 
     <!-- Rincian Finansial -->
     <div class="section">
-        <div class="section-title">Rincian Biaya</div>
+        <div class="section-title">Rincian Biaya &amp; Jaminan</div>
         <table class="money">
             <tr>
-                <td class="muted">
-                    Tarif Sewa<br>
-                    <span style="font-size: 6.4pt;">
-                        Rp {{ number_format($finansial['tarif_sewa_harian'], 0, ',', '.') }}
-                        &times; {{ $finansial['durasi_hari'] }} hr
-                        &times; {{ $finansial['jumlah_sewa'] }} unit
-                    </span>
-                </td>
-                <td class="text-right bold" style="vertical-align: bottom;">
+                <td class="muted">Total Biaya Sewa</td>
+                <td class="text-right bold">
                     Rp {{ number_format($finansial['total_biaya_sewa'], 0, ',', '.') }}
                 </td>
+            </tr>
+            <tr>
+                <td class="muted">Metode Bayar</td>
+                <td class="text-right bold">{{ strtoupper($finansial['metode_pembayaran']) }}</td>
             </tr>
             <tr>
                 <td class="muted">Status Bayar Sewa</td>
@@ -312,16 +325,20 @@
                     </span>
                 </td>
             </tr>
+            @if ($finansial['jenis_jaminan'] !== 'tanpa_jaminan')
+                <tr>
+                    <td class="muted">Jaminan / Deposit</td>
+                    <td class="text-right bold">
+                        {{ $finansial['jenis_jaminan'] === 'deposit_uang' ? 'Rp '.number_format($finansial['nominal_deposit'], 0, ',', '.') : 'KTP / SIM Asli' }}
+                        <br><span class="muted" style="font-size: 6pt;">({{ strtoupper(str_replace('_', ' ', $finansial['status_deposit'])) }})</span>
+                    </td>
+                </tr>
+            @endif
 
             @if ($is_returned)
                 <tr>
                     <td class="muted" style="padding-top: 3px;">
-                        Keterlambatan<br>
-                        <span style="font-size: 6.4pt;">
-                            {{ $finansial['hari_terlambat'] }} hari
-                            &times; {{ $finansial['jumlah_sewa'] }} unit
-                            &times; Rp {{ number_format($finansial['denda_per_hari'], 0, ',', '.') }}
-                        </span>
+                        Denda Keterlambatan ({{ $finansial['hari_terlambat'] }} hari)
                     </td>
                     <td class="text-right bold" style="vertical-align: bottom; color: {{ $finansial['total_denda'] > 0 ? '#9f1239' : '#065f46' }};">
                         Rp {{ number_format($finansial['total_denda'], 0, ',', '.') }}
@@ -353,11 +370,9 @@
     <!-- Footer Note -->
     <div class="footer">
         <div>
-            Ketentuan: Keterlambatan dikenakan denda
-            <strong>Rp {{ number_format($finansial['denda_per_hari'], 0, ',', '.') }}/unit/hari</strong>.
-            Penyewa wajib menjaga kelengkapan dan kondisi fisik alat hingga dikembalikan.
+            {{ $store['footer_struk'] ?? 'Penyewa wajib menjaga kelengkapan dan kondisi fisik alat hingga dikembalikan.' }}
         </div>
-        <div class="footer-thanks">Terima kasih telah menggunakan SEWAALAT</div>
+        <div class="footer-thanks">{{ $store['nama_toko'] ?? 'SEWAALAT' }}</div>
     </div>
 </body>
 </html>

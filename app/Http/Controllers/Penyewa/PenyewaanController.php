@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Penyewa;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePenyewaanRequest;
+use App\Http\Requests\UploadBuktiBayarRequest;
 use App\Models\Barang;
+use App\Models\PaketBundling;
 use App\Models\Penyewaan;
 use App\Models\User;
 use App\Services\PenyewaanService;
@@ -32,6 +34,8 @@ class PenyewaanController extends Controller
             ->with([
                 'barang:id_barang,id_kategori,nama_barang,merk_model,tarif_sewa_harian,denda_per_hari',
                 'barang.kategori:id_kategori,kode_kategori,nama_kategori,kode_warna',
+                'items.barang:id_barang,id_kategori,nama_barang,merk_model,denda_per_hari',
+                'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
                 'petugas:id,name',
                 'units.unit:id_unit,kode_aset,lokasi_gudang,kode_rak',
                 'pengembalian:id_pengembalian,id_penyewaan,tgl_kembali,hari_terlambat,total_denda,status_denda,catatan_pengembalian',
@@ -51,7 +55,7 @@ class PenyewaanController extends Controller
             'penyewaans' => $penyewaans,
             'quota' => [
                 'active' => $activeRentals,
-                'max' => PenyewaanService::MAX_ACTIVE_RENTALS,
+                'max' => $this->penyewaanService->maxActiveRentals(),
             ],
             'filters' => [
                 'status' => $statusFilter,
@@ -68,7 +72,6 @@ class PenyewaanController extends Controller
 
         $barangs = Barang::query()
             ->with('kategori:id_kategori,kode_kategori,nama_kategori,kode_warna')
-            ->where('stok_tersedia', '>', 0)
             ->orderBy('nama_barang')
             ->get([
                 'id_barang',
@@ -78,8 +81,19 @@ class PenyewaanController extends Controller
                 'tipe_pelabelan',
                 'tarif_sewa_harian',
                 'denda_per_hari',
+                'stok_total',
                 'stok_tersedia',
+                'foto',
             ]);
+
+        $paketBundlings = PaketBundling::query()
+            ->with([
+                'items.barang:id_barang,id_kategori,nama_barang,tarif_sewa_harian,denda_per_hari,stok_tersedia',
+                'items.barang.kategori:id_kategori,kode_kategori,kode_warna',
+            ])
+            ->where('is_active', true)
+            ->orderBy('nama_paket')
+            ->get();
 
         $activeRentals = Penyewaan::query()
             ->where('id_penyewa', $user->id)
@@ -88,10 +102,12 @@ class PenyewaanController extends Controller
 
         return Inertia::render('Penyewa/Penyewaan/Create', [
             'barangs' => $barangs,
+            'paketBundlings' => $paketBundlings,
             'selectedBarangId' => $request->integer('id_barang') ?: null,
+            'selectedPaketId' => $request->integer('id_paket') ?: null,
             'quota' => [
                 'active' => $activeRentals,
-                'max' => PenyewaanService::MAX_ACTIVE_RENTALS,
+                'max' => $this->penyewaanService->maxActiveRentals(),
             ],
             'today' => now()->toDateString(),
         ]);
@@ -109,5 +125,24 @@ class PenyewaanController extends Controller
         return redirect()
             ->route('penyewa.penyewaan.index')
             ->with('success', "Pengajuan sewa {$penyewaan->kode_transaksi} berhasil dikirim dan menunggu verifikasi petugas.");
+    }
+
+    public function uploadBuktiBayar(UploadBuktiBayarRequest $request, Penyewaan $penyewaan): RedirectResponse
+    {
+        Gate::authorize('uploadBuktiBayar', $penyewaan);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $updated = $this->penyewaanService->uploadBuktiBayar(
+            $penyewaan,
+            $user,
+            $request->file('bukti_bayar'),
+            $request->validated('metode_pembayaran'),
+        );
+
+        return redirect()
+            ->route('penyewa.penyewaan.index')
+            ->with('success', "Bukti pembayaran untuk {$updated->kode_transaksi} berhasil diunggah dan menunggu verifikasi.");
     }
 }

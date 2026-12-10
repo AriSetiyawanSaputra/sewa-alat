@@ -7,11 +7,13 @@ import {
     ClipboardCheck,
     ClipboardList,
     FileBarChart2,
+    Layers,
     LayoutGrid,
     PackageCheck,
     PackagePlus,
     QrCode,
     ScanLine,
+    Settings,
     Store,
     Tags,
     Users,
@@ -36,6 +38,8 @@ import { index as adminCetakStikerIndex } from '@/routes/admin/cetak-stiker';
 import { index as adminKategoriIndex } from '@/routes/admin/kategori';
 import { index as adminLaporanIndex } from '@/routes/admin/laporan';
 import { index as adminLogAktivitasIndex } from '@/routes/admin/log-aktivitas';
+import { index as adminPaketBundlingIndex } from '@/routes/admin/paket-bundling';
+import { index as adminSettingsIndex } from '@/routes/admin/settings';
 import { index as adminUnitBarangIndex } from '@/routes/admin/unit-barang';
 import { index as adminUsersIndex } from '@/routes/admin/users';
 import { index as penyewaKatalogIndex } from '@/routes/penyewa/katalog';
@@ -89,6 +93,11 @@ const navGroups = computed<NavGroup[]>(() => {
                         icon: Boxes,
                     },
                     {
+                        title: 'Paket Bundling',
+                        href: adminPaketBundlingIndex(),
+                        icon: Layers,
+                    },
+                    {
                         title: 'Cetak Stiker QR',
                         href: adminCetakStikerIndex(),
                         icon: QrCode,
@@ -112,6 +121,11 @@ const navGroups = computed<NavGroup[]>(() => {
                         title: 'Laporan',
                         href: adminLaporanIndex(),
                         icon: FileBarChart2,
+                    },
+                    {
+                        title: 'Pengaturan Toko',
+                        href: adminSettingsIndex(),
+                        icon: Settings,
                     },
                 ],
             },

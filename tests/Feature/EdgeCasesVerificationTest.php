@@ -134,7 +134,7 @@ test('edge case 2: stock exhaustion and non-available unit handover are rejected
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['jumlah_sewa']);
 
-    // Create 2 valid pending requests for 1 unit each
+    // Create 2 valid pending requests on non-overlapping dates for 1 unit each
     $this->actingAs($penyewa)->post(route('penyewa.penyewaan.store'), [
         'id_barang' => $barangUnit->id_barang,
         'jumlah_sewa' => 1,
@@ -145,8 +145,8 @@ test('edge case 2: stock exhaustion and non-available unit handover are rejected
     $this->actingAs($penyewa)->post(route('penyewa.penyewaan.store'), [
         'id_barang' => $barangUnit->id_barang,
         'jumlah_sewa' => 1,
-        'tgl_sewa' => '2026-12-07',
-        'tgl_kembali_rencana' => '2026-12-08',
+        'tgl_sewa' => '2026-12-10',
+        'tgl_kembali_rencana' => '2026-12-11',
         'keperluan' => 'Acara 2',
     ]);
 

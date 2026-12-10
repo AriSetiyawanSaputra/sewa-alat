@@ -21,6 +21,14 @@ use Illuminate\Support\Carbon;
  * @property int $durasi_hari
  * @property string $total_biaya_sewa
  * @property string $status_pembayaran
+ * @property string $metode_pembayaran
+ * @property string|null $bukti_bayar_path
+ * @property string $status_verifikasi_bayar
+ * @property string|null $catatan_verifikasi_bayar
+ * @property string $jenis_jaminan
+ * @property string $nominal_deposit
+ * @property string $status_deposit
+ * @property string $denda_kerusakan
  * @property string $status
  * @property string $keperluan
  * @property string|null $catatan_penolakan
@@ -44,6 +52,14 @@ class Penyewaan extends Model
         'durasi_hari',
         'total_biaya_sewa',
         'status_pembayaran',
+        'metode_pembayaran',
+        'bukti_bayar_path',
+        'status_verifikasi_bayar',
+        'catatan_verifikasi_bayar',
+        'jenis_jaminan',
+        'nominal_deposit',
+        'status_deposit',
+        'denda_kerusakan',
         'status',
         'keperluan',
         'catatan_penolakan',
@@ -63,6 +79,8 @@ class Penyewaan extends Model
             'tgl_kembali_rencana' => 'date',
             'durasi_hari' => 'integer',
             'total_biaya_sewa' => 'decimal:2',
+            'nominal_deposit' => 'decimal:2',
+            'denda_kerusakan' => 'decimal:2',
         ];
     }
 
@@ -88,6 +106,14 @@ class Penyewaan extends Model
     public function barang(): BelongsTo
     {
         return $this->belongsTo(Barang::class, 'id_barang', 'id_barang');
+    }
+
+    /**
+     * @return HasMany<PenyewaanItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(PenyewaanItem::class, 'penyewaan_id', 'id_penyewaan');
     }
 
     /**

@@ -27,6 +27,21 @@ export type ReceiptFlash = {
     type: 'serah_terima' | 'pengembalian';
 };
 
+export type AppSettings = {
+    nama_toko: string;
+    tagline_toko: string;
+    logo_url: string | null;
+    alamat_gudang: string;
+    no_whatsapp: string;
+    jam_operasional: string;
+    nama_bank: string;
+    nomor_rekening: string;
+    atas_nama_rekening: string;
+    qris_url: string | null;
+    max_active_rentals: number;
+    footer_struk: string;
+};
+
 export type FlashMessages = {
     success?: string | null;
     error?: string | null;

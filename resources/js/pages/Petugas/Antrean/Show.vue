@@ -4,11 +4,14 @@ import {
     ArrowLeft,
     Calendar,
     CheckCircle2,
+    CreditCard,
+    ExternalLink,
     FileText,
     PackageCheck,
     Phone,
     Plus,
     Printer,
+    ShieldCheck,
     Trash2,
     User as UserIcon,
     XCircle,
@@ -29,20 +32,49 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { unitLookup } from '@/routes/petugas';
 import { approve, index, payment, reject } from '@/routes/petugas/antrean';
 import { show as pengembalianShow } from '@/routes/petugas/pengembalian';
+import { buktiBayar as privateBuktiBayar } from '@/routes/private-files';
 import { show as strukShow } from '@/routes/struk';
+import {
+    deposit as updateDepositRoute,
+    verifikasiBayar,
+} from '@/routes/transaksi';
 import { formatTanggal } from '@/utils/format';
 
 type AvailableUnit = {
     id_unit: number;
+    id_barang: number;
     kode_aset: string;
     nomor_seri: string | null;
     lokasi_gudang: string;
     kode_rak: string | null;
     kondisi_fisik: string;
+    barang?: {
+        id_barang: number;
+        nama_barang: string;
+    } | null;
+};
+
+type PenyewaanItemDetail = {
+    id: number;
+    barang_id: number;
+    nama_paket_snapshot: string | null;
+    jumlah: number;
+    tarif_harian_snapshot: string;
+    subtotal: string;
+    barang: {
+        id_barang: number;
+        nama_barang: string;
+        tipe_pelabelan: 'unit' | 'boks' | 'bendera';
+        kategori: {
+            kode_kategori: string;
+            kode_warna: string;
+        } | null;
+    } | null;
 };
 
 type PenyewaanDetail = {
@@ -55,6 +87,21 @@ type PenyewaanDetail = {
     durasi_hari: number;
     total_biaya_sewa: string;
     status_pembayaran: 'belum_bayar' | 'lunas';
+    metode_pembayaran?: 'tunai' | 'transfer' | 'qris';
+    bukti_bayar_path?: string | null;
+    status_verifikasi_bayar?:
+        | 'belum_upload'
+        | 'menunggu'
+        | 'terverifikasi'
+        | 'ditolak';
+    catatan_verifikasi_bayar?: string | null;
+    jenis_jaminan?: 'tanpa_jaminan' | 'ktp_sim' | 'deposit_uang';
+    nominal_deposit?: string;
+    status_deposit?:
+        | 'tidak_ada'
+        | 'ditahan'
+        | 'dikembalikan'
+        | 'dipotong_denda';
     status: 'menunggu' | 'disetujui' | 'dikembalikan' | 'ditolak';
     keperluan: string;
     catatan_penolakan: string | null;
@@ -76,6 +123,7 @@ type PenyewaanDetail = {
             kode_warna: string;
         } | null;
     } | null;
+    items?: PenyewaanItemDetail[];
     units: {
         id: number;
         kondisi_keluar: string;
@@ -114,18 +162,42 @@ const isLookingUp = ref(false);
 const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
 const scanFeedbackMessage = ref<string | null>(null);
 
-const requiresUnitScan = computed(
-    () =>
+const requiredUnitsByBarang = computed<Record<number, number>>(() => {
+    const map: Record<number, number> = {};
+    if (props.penyewaan.items && props.penyewaan.items.length > 0) {
+        for (const item of props.penyewaan.items) {
+            if (
+                item.barang?.tipe_pelabelan === 'unit' ||
+                item.barang?.tipe_pelabelan === 'bendera'
+            ) {
+                map[item.barang_id] = (map[item.barang_id] ?? 0) + item.jumlah;
+            }
+        }
+        return map;
+    }
+
+    if (
         props.penyewaan.barang?.tipe_pelabelan === 'unit' ||
-        props.penyewaan.barang?.tipe_pelabelan === 'bendera',
+        props.penyewaan.barang?.tipe_pelabelan === 'bendera'
+    ) {
+        map[props.penyewaan.id_barang] = props.penyewaan.jumlah_sewa;
+    }
+
+    return map;
+});
+
+const totalRequiredUnits = computed<number>(() =>
+    Object.values(requiredUnitsByBarang.value).reduce((sum, n) => sum + n, 0),
 );
+
+const requiresUnitScan = computed(() => totalRequiredUnits.value > 0);
 
 const scanProgressPercent = computed(() =>
     Math.min(
         100,
         Math.round(
             (scannedUnits.value.length /
-                Math.max(1, props.penyewaan.jumlah_sewa)) *
+                Math.max(1, totalRequiredUnits.value)) *
                 100,
         ),
     ),
@@ -140,7 +212,23 @@ const canApprove = computed(() => {
         return true;
     }
 
-    return scannedUnits.value.length === props.penyewaan.jumlah_sewa;
+    if (scannedUnits.value.length !== totalRequiredUnits.value) {
+        return false;
+    }
+
+    for (const [barangIdStr, expected] of Object.entries(
+        requiredUnitsByBarang.value,
+    )) {
+        const barangId = Number(barangIdStr);
+        const actual = scannedUnits.value.filter(
+            (u) => u.id_barang === barangId,
+        ).length;
+        if (actual !== expected) {
+            return false;
+        }
+    }
+
+    return true;
 });
 
 function setFeedback(status: 'success' | 'error', message: string): void {
@@ -153,8 +241,8 @@ async function handleScanCode(kodeAset: string): Promise<void> {
         return;
     }
 
-    if (scannedUnits.value.length >= props.penyewaan.jumlah_sewa) {
-        const msg = `Jumlah unit sudah lengkap (${props.penyewaan.jumlah_sewa} unit).`;
+    if (scannedUnits.value.length >= totalRequiredUnits.value) {
+        const msg = `Jumlah unit sudah lengkap (${totalRequiredUnits.value} unit).`;
         scannerRef.value?.playErrorFeedback();
         setFeedback('error', msg);
         toast.error(msg);
@@ -192,8 +280,21 @@ async function handleScanCode(kodeAset: string): Promise<void> {
             return;
         }
 
-        if (data.unit.id_barang !== props.penyewaan.id_barang) {
-            const msg = `Unit ${kodeAset} bukan merupakan ${props.penyewaan.barang?.nama_barang ?? 'barang yang diminta'}.`;
+        const requiredForBarang =
+            requiredUnitsByBarang.value[data.unit.id_barang] ?? 0;
+        if (requiredForBarang <= 0) {
+            const msg = `Unit ${kodeAset} tidak termasuk dalam daftar barang pada transaksi ini.`;
+            scannerRef.value?.playErrorFeedback();
+            setFeedback('error', msg);
+            toast.error(msg);
+            return;
+        }
+
+        const alreadyScannedForBarang = scannedUnits.value.filter(
+            (u) => u.id_barang === data.unit!.id_barang,
+        ).length;
+        if (alreadyScannedForBarang >= requiredForBarang) {
+            const msg = `Kuota unit untuk barang tersebut sudah terpenuhi (${requiredForBarang} unit).`;
             scannerRef.value?.playErrorFeedback();
             setFeedback('error', msg);
             toast.error(msg);
@@ -212,6 +313,7 @@ async function handleScanCode(kodeAset: string): Promise<void> {
             ...scannedUnits.value,
             {
                 id_unit: data.unit.id_unit,
+                id_barang: data.unit.id_barang,
                 kode_aset: data.unit.kode_aset,
                 nomor_seri: data.unit.nomor_seri,
                 lokasi_gudang: data.unit.lokasi_gudang,
@@ -237,8 +339,16 @@ function quickAddAvailableUnit(unit: AvailableUnit): void {
         return;
     }
 
-    if (scannedUnits.value.length >= props.penyewaan.jumlah_sewa) {
-        const msg = `Maksimal ${props.penyewaan.jumlah_sewa} unit untuk transaksi ini.`;
+    const requiredForBarang = requiredUnitsByBarang.value[unit.id_barang] ?? 0;
+    const alreadyForBarang = scannedUnits.value.filter(
+        (u) => u.id_barang === unit.id_barang,
+    ).length;
+
+    if (
+        scannedUnits.value.length >= totalRequiredUnits.value ||
+        alreadyForBarang >= requiredForBarang
+    ) {
+        const msg = `Kuota unit fisik untuk barang ini sudah lengkap.`;
         setFeedback('error', msg);
         toast.error(msg);
         return;
@@ -257,8 +367,63 @@ function removeScannedUnit(idUnit: number): void {
 
 const approveForm = useForm({
     unit_ids: [] as number[],
-    status_pembayaran: 'belum_bayar' as 'belum_bayar' | 'lunas',
+    status_pembayaran: props.penyewaan.status_pembayaran,
+    jenis_jaminan: (props.penyewaan.jenis_jaminan ?? 'tanpa_jaminan') as
+        | 'tanpa_jaminan'
+        | 'ktp_sim'
+        | 'deposit_uang',
+    nominal_deposit: Number(props.penyewaan.nominal_deposit ?? 0),
 });
+
+const isRejectProofOpen = ref(false);
+const verifyProofForm = useForm({
+    keputusan: 'terverifikasi' as 'terverifikasi' | 'ditolak',
+    catatan_verifikasi_bayar: '',
+});
+
+function approvePaymentProof(): void {
+    verifyProofForm.keputusan = 'terverifikasi';
+    verifyProofForm.catatan_verifikasi_bayar = '';
+    verifyProofForm.post(verifikasiBayar.url(props.penyewaan.id_penyewaan), {
+        preserveScroll: true,
+    });
+}
+
+function rejectPaymentProof(): void {
+    verifyProofForm.keputusan = 'ditolak';
+    verifyProofForm.post(verifikasiBayar.url(props.penyewaan.id_penyewaan), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isRejectProofOpen.value = false;
+        },
+    });
+}
+
+const depositForm = useForm({
+    jenis_jaminan: (props.penyewaan.jenis_jaminan ?? 'tanpa_jaminan') as
+        | 'tanpa_jaminan'
+        | 'ktp_sim'
+        | 'deposit_uang',
+    nominal_deposit: Number(props.penyewaan.nominal_deposit ?? 0),
+    status_deposit: (props.penyewaan.status_deposit ?? 'tidak_ada') as
+        | 'tidak_ada'
+        | 'ditahan'
+        | 'dikembalikan'
+        | 'dipotong_denda',
+});
+
+function saveDeposit(): void {
+    if (depositForm.jenis_jaminan === 'tanpa_jaminan') {
+        depositForm.nominal_deposit = 0;
+        depositForm.status_deposit = 'tidak_ada';
+    } else if (depositForm.status_deposit === 'tidak_ada') {
+        depositForm.status_deposit = 'ditahan';
+    }
+
+    depositForm.patch(updateDepositRoute.url(props.penyewaan.id_penyewaan), {
+        preserveScroll: true,
+    });
+}
 
 function submitApprove(): void {
     approveForm.unit_ids = scannedUnits.value.map((u) => u.id_unit);
@@ -386,6 +551,12 @@ function togglePaymentStatus(): void {
             >
                 <span class="text-xs font-medium text-slate-500">
                     Total Biaya Sewa
+                    <span
+                        v-if="penyewaan.metode_pembayaran"
+                        class="ml-1 text-blue-700 uppercase"
+                    >
+                        ({{ penyewaan.metode_pembayaran }})
+                    </span>
                 </span>
                 <span class="text-lg font-bold text-slate-900">
                     <CurrencyText
@@ -393,6 +564,128 @@ function togglePaymentStatus(): void {
                         free-label="Gratis"
                     />
                 </span>
+            </div>
+
+            <!-- Multi-Item Breakdown -->
+            <div
+                v-if="penyewaan.items && penyewaan.items.length > 0"
+                class="mt-3 space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50 p-3 text-xs"
+            >
+                <p
+                    class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase"
+                >
+                    Rincian Item ({{ penyewaan.items.length }} item)
+                </p>
+                <div
+                    v-for="item in penyewaan.items"
+                    :key="item.id"
+                    class="flex items-center justify-between gap-2"
+                >
+                    <span class="font-medium text-slate-800">
+                        {{ item.barang?.nama_barang ?? '-' }}
+                        <span
+                            v-if="item.nama_paket_snapshot"
+                            class="text-[10px] font-semibold text-blue-700"
+                        >
+                            ({{ item.nama_paket_snapshot }})
+                        </span>
+                        × {{ item.jumlah }}
+                    </span>
+                    <span class="font-semibold text-slate-900 tabular-nums">
+                        <CurrencyText :amount="item.subtotal" />
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Payment Proof Verification Panel -->
+        <section
+            v-if="penyewaan.status !== 'ditolak' && penyewaan.bukti_bayar_path"
+            class="space-y-3 rounded-xl border border-blue-200 bg-white p-4 shadow-sm"
+        >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <CreditCard class="size-4 text-blue-600" />
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Verifikasi Bukti Pembayaran
+                    </h2>
+                </div>
+                <StatusBadge
+                    :status="
+                        penyewaan.status_verifikasi_bayar === 'terverifikasi'
+                            ? 'lunas'
+                            : penyewaan.status_verifikasi_bayar === 'ditolak'
+                              ? 'ditolak'
+                              : 'menunggu'
+                    "
+                    :label="
+                        penyewaan.status_verifikasi_bayar === 'terverifikasi'
+                            ? 'Terverifikasi'
+                            : penyewaan.status_verifikasi_bayar === 'ditolak'
+                              ? 'Bukti Ditolak'
+                              : 'Menunggu Verifikasi'
+                    "
+                />
+            </div>
+
+            <div
+                class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
+            >
+                <img
+                    :src="privateBuktiBayar.url(penyewaan.id_penyewaan)"
+                    alt="Bukti Pembayaran"
+                    class="size-16 rounded-lg border border-slate-200 bg-white object-cover"
+                />
+                <div class="min-w-0 flex-1 text-xs">
+                    <p class="font-semibold text-slate-800">
+                        Metode:
+                        {{
+                            (
+                                penyewaan.metode_pembayaran ?? 'transfer'
+                            ).toUpperCase()
+                        }}
+                    </p>
+                    <p
+                        v-if="penyewaan.catatan_verifikasi_bayar"
+                        class="mt-0.5 text-slate-600"
+                    >
+                        Catatan: {{ penyewaan.catatan_verifikasi_bayar }}
+                    </p>
+                </div>
+                <a
+                    :href="privateBuktiBayar.url(penyewaan.id_penyewaan)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                    <ExternalLink class="size-3.5" />
+                    Buka
+                </a>
+            </div>
+
+            <div
+                v-if="penyewaan.status_verifikasi_bayar !== 'terverifikasi'"
+                class="grid grid-cols-2 gap-2"
+            >
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="min-h-[44px] rounded-xl border-rose-300 text-rose-700 hover:bg-rose-50"
+                    :disabled="verifyProofForm.processing"
+                    @click="isRejectProofOpen = true"
+                >
+                    <XCircle class="size-4" />
+                    Tolak Bukti
+                </Button>
+                <Button
+                    type="button"
+                    class="min-h-[44px] rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700"
+                    :disabled="verifyProofForm.processing"
+                    @click="approvePaymentProof"
+                >
+                    <CheckCircle2 class="size-4" />
+                    Verifikasi Lunas
+                </Button>
             </div>
         </section>
 
@@ -416,13 +709,13 @@ function togglePaymentStatus(): void {
                         <span
                             class="inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums"
                             :class="
-                                scannedUnits.length === penyewaan.jumlah_sewa
+                                scannedUnits.length === totalRequiredUnits
                                     ? 'bg-emerald-100 text-emerald-800'
                                     : 'bg-amber-100 text-amber-800'
                             "
                         >
                             {{ scannedUnits.length }} /
-                            {{ penyewaan.jumlah_sewa }} terpindai
+                            {{ totalRequiredUnits }} terpindai
                         </span>
                     </div>
 
@@ -561,6 +854,79 @@ function togglePaymentStatus(): void {
                 </div>
             </section>
 
+            <!-- Collateral / Deposit Selection at Handover -->
+            <section
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+                <Label
+                    class="flex items-center gap-1.5 text-xs font-bold text-slate-700"
+                >
+                    <ShieldCheck class="size-4 text-blue-600" />
+                    Jaminan / Deposit Saat Serah Terima
+                </Label>
+                <div class="grid grid-cols-3 gap-2">
+                    <button
+                        type="button"
+                        class="min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition"
+                        :class="
+                            approveForm.jenis_jaminan === 'tanpa_jaminan'
+                                ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                                : 'border-slate-200 bg-white text-slate-600'
+                        "
+                        @click="
+                            approveForm.jenis_jaminan = 'tanpa_jaminan';
+                            approveForm.nominal_deposit = 0;
+                        "
+                    >
+                        Tanpa Jaminan
+                    </button>
+                    <button
+                        type="button"
+                        class="min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition"
+                        :class="
+                            approveForm.jenis_jaminan === 'ktp_sim'
+                                ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                                : 'border-slate-200 bg-white text-slate-600'
+                        "
+                        @click="
+                            approveForm.jenis_jaminan = 'ktp_sim';
+                            approveForm.nominal_deposit = 0;
+                        "
+                    >
+                        KTP / SIM Asli
+                    </button>
+                    <button
+                        type="button"
+                        class="min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition"
+                        :class="
+                            approveForm.jenis_jaminan === 'deposit_uang'
+                                ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-500/20'
+                                : 'border-slate-200 bg-white text-slate-600'
+                        "
+                        @click="approveForm.jenis_jaminan = 'deposit_uang'"
+                    >
+                        Deposit Uang
+                    </button>
+                </div>
+                <div
+                    v-if="approveForm.jenis_jaminan === 'deposit_uang'"
+                    class="space-y-1"
+                >
+                    <Label for="approve-deposit" class="text-xs text-slate-600"
+                        >Nominal Deposit (Rp)</Label
+                    >
+                    <Input
+                        id="approve-deposit"
+                        v-model.number="approveForm.nominal_deposit"
+                        type="number"
+                        min="0"
+                        step="10000"
+                        placeholder="500000"
+                        class="font-mono tabular-nums"
+                    />
+                </div>
+            </section>
+
             <!-- Thumb-Friendly Action Bar -->
             <div class="grid grid-cols-3 gap-2.5">
                 <Button
@@ -637,6 +1003,76 @@ function togglePaymentStatus(): void {
                     </Link>
                 </Button>
             </div>
+
+            <!-- Deposit Management Card for Active Loan -->
+            <section
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <h2
+                        class="flex items-center gap-1.5 text-sm font-bold text-slate-900"
+                    >
+                        <ShieldCheck class="size-4 text-blue-600" />
+                        Jaminan / Deposit Transaksi
+                    </h2>
+                    <StatusBadge
+                        :status="
+                            penyewaan.status_deposit === 'dikembalikan'
+                                ? 'selesai'
+                                : penyewaan.status_deposit === 'ditahan'
+                                  ? 'aktif'
+                                  : 'menunggu'
+                        "
+                        :label="
+                            (penyewaan.status_deposit ?? 'tidak_ada').replace(
+                                '_',
+                                ' ',
+                            )
+                        "
+                    />
+                </div>
+                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <select
+                        v-model="depositForm.jenis_jaminan"
+                        class="flex h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900"
+                    >
+                        <option value="tanpa_jaminan">Tanpa Jaminan</option>
+                        <option value="ktp_sim">KTP / SIM Asli</option>
+                        <option value="deposit_uang">Deposit Uang</option>
+                    </select>
+                    <Input
+                        v-if="depositForm.jenis_jaminan === 'deposit_uang'"
+                        v-model.number="depositForm.nominal_deposit"
+                        type="number"
+                        min="0"
+                        step="10000"
+                        placeholder="Nominal (Rp)"
+                        class="h-10 rounded-xl font-mono text-xs tabular-nums"
+                    />
+                    <select
+                        v-if="depositForm.jenis_jaminan !== 'tanpa_jaminan'"
+                        v-model="depositForm.status_deposit"
+                        class="flex h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900"
+                    >
+                        <option value="ditahan">Ditahan</option>
+                        <option value="dikembalikan">Dikembalikan</option>
+                        <option value="dipotong_denda">Dipotong Denda</option>
+                    </select>
+                </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    class="min-h-[42px] w-full rounded-xl font-semibold"
+                    :disabled="depositForm.processing"
+                    @click="saveDeposit"
+                >
+                    {{
+                        depositForm.processing
+                            ? 'Menyimpan...'
+                            : 'Simpan Status Jaminan / Deposit'
+                    }}
+                </Button>
+            </section>
 
             <!-- Cetak Struk Serah Terima -->
             <section
@@ -769,6 +1205,53 @@ function togglePaymentStatus(): void {
                 </div>
             </section>
         </template>
+
+        <!-- Reject Payment Proof Dialog -->
+        <Dialog v-model:open="isRejectProofOpen">
+            <DialogContent class="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Tolak Bukti Pembayaran</DialogTitle>
+                    <DialogDescription>
+                        Berikan alasan agar penyewa dapat mengunggah ulang bukti
+                        bayar yang valid.
+                    </DialogDescription>
+                </DialogHeader>
+                <form @submit.prevent="rejectPaymentProof" class="space-y-4">
+                    <div class="space-y-1.5">
+                        <Label for="reject-proof-note">Alasan Penolakan</Label>
+                        <textarea
+                            id="reject-proof-note"
+                            v-model="verifyProofForm.catatan_verifikasi_bayar"
+                            rows="3"
+                            required
+                            placeholder="Contoh: Nominal transfer tidak sesuai / foto buram tidak terbaca."
+                            class="flex min-h-24 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus-visible:border-rose-500 focus-visible:ring-2 focus-visible:ring-rose-500/20"
+                        />
+                        <InputError
+                            :message="
+                                verifyProofForm.errors.catatan_verifikasi_bayar
+                            "
+                        />
+                    </div>
+                    <DialogFooter class="gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            @click="isRejectProofOpen = false"
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="submit"
+                            variant="destructive"
+                            :disabled="verifyProofForm.processing"
+                        >
+                            Tolak Bukti
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
 
         <!-- Reject Dialog -->
         <Dialog v-model:open="isRejectOpen">
