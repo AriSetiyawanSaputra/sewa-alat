@@ -7,6 +7,9 @@ use App\Models\Kategori;
 use App\Models\UnitBarang;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class BarangUnitSeeder extends Seeder
 {
@@ -227,6 +230,8 @@ class BarangUnitSeeder extends Seeder
             ],
         ];
 
+        $this->cleanupOldSeedPhotos();
+
         DB::transaction(function () use ($catalog): void {
             foreach ($catalog as $item) {
                 /** @var Kategori $kategori */
@@ -234,6 +239,8 @@ class BarangUnitSeeder extends Seeder
                     ->where('kode_kategori', $item['kode_kategori'])
                     ->lockForUpdate()
                     ->firstOrFail();
+
+                $fotoPath = $this->copyLocalSeedPhoto($item['nama_barang']);
 
                 $barang = Barang::query()->create([
                     'id_kategori' => $kategori->id_kategori,
@@ -246,6 +253,7 @@ class BarangUnitSeeder extends Seeder
                     'stok_total' => $item['stok_total'] ?? 0,
                     'stok_tersedia' => $item['stok_tersedia'] ?? 0,
                     'deskripsi' => $item['deskripsi'],
+                    'foto' => $fotoPath,
                 ]);
 
                 if (in_array($barang->tipe_pelabelan, ['unit', 'bendera'], true)) {
@@ -282,5 +290,46 @@ class BarangUnitSeeder extends Seeder
                 }
             }
         });
+    }
+
+    /**
+     * Remove previously copied seed photos (barang/seed-*) to prevent stale files accumulating.
+     */
+    private function cleanupOldSeedPhotos(): void
+    {
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists('barang')) {
+            return;
+        }
+
+        foreach ($disk->files('barang') as $filePath) {
+            if (str_starts_with(basename($filePath), 'seed-')) {
+                $disk->delete($filePath);
+            }
+        }
+    }
+
+    /**
+     * Locate a local product image by slug in database/seeders/assets/barang/
+     * and copy it into public storage under barang/seed-<slug>.<ext>.
+     */
+    private function copyLocalSeedPhoto(string $namaBarang): ?string
+    {
+        $slug = Str::slug($namaBarang);
+        $assetsDir = database_path('seeders/assets/barang');
+
+        foreach (['webp', 'jpg', 'jpeg', 'png'] as $extension) {
+            $sourcePath = $assetsDir.DIRECTORY_SEPARATOR."{$slug}.{$extension}";
+
+            if (File::isFile($sourcePath)) {
+                $targetPath = "barang/seed-{$slug}.{$extension}";
+                Storage::disk('public')->put($targetPath, File::get($sourcePath));
+
+                return $targetPath;
+            }
+        }
+
+        return null;
     }
 }

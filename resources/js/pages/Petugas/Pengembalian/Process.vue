@@ -3,26 +3,23 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowLeft,
+    Calendar,
     CheckCircle2,
     PackageCheck,
+    User as UserIcon,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import InputError from '@/components/InputError.vue';
 import QrScanner from '@/components/QrScanner.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { index, store } from '@/routes/petugas/pengembalian';
-import { formatRupiah, formatTanggal } from '@/utils/format';
+import { formatTanggal } from '@/utils/format';
 
 type KondisiFisik = 'baik' | 'rusak ringan' | 'rusak berat';
 
@@ -72,6 +69,8 @@ defineOptions({
 
 const scannerRef = ref<InstanceType<typeof QrScanner> | null>(null);
 const verifiedUnitIds = ref<number[]>([]);
+const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
+const scanFeedbackMessage = ref<string | null>(null);
 
 const form = useForm({
     tgl_kembali: props.today,
@@ -88,16 +87,30 @@ const form = useForm({
     })),
 });
 
+function selectCondition(
+    unitRow: (typeof form.units)[number],
+    choice: KondisiFisik | 'hilang',
+): void {
+    if (choice === 'hilang') {
+        unitRow.is_hilang = true;
+        return;
+    }
+
+    unitRow.is_hilang = false;
+    unitRow.kondisi_kembali = choice;
+}
+
 function handleScanReturn(kodeAset: string): void {
     const matched = form.units.find(
         (u) => u.kode_aset.toUpperCase() === kodeAset.toUpperCase(),
     );
 
     if (!matched) {
+        const msg = `Unit ${kodeAset} tidak terdaftar pada transaksi ${props.penyewaan.kode_transaksi}!`;
         scannerRef.value?.playErrorFeedback();
-        toast.error(
-            `Unit ${kodeAset} tidak terdaftar pada transaksi ${props.penyewaan.kode_transaksi}!`,
-        );
+        scanFeedbackStatus.value = 'error';
+        scanFeedbackMessage.value = msg;
+        toast.error(msg);
         return;
     }
 
@@ -105,7 +118,10 @@ function handleScanReturn(kodeAset: string): void {
         verifiedUnitIds.value = [...verifiedUnitIds.value, matched.id_unit];
     }
 
-    toast.success(`Unit ${matched.kode_aset} terverifikasi kembali.`);
+    const okMsg = `Unit ${matched.kode_aset} terverifikasi kembali.`;
+    scanFeedbackStatus.value = 'success';
+    scanFeedbackMessage.value = okMsg;
+    toast.success(okMsg);
 }
 
 const hariTerlambat = computed<number>(() => {
@@ -140,271 +156,384 @@ function submitReturn(): void {
 <template>
     <Head :title="`Pengembalian ${penyewaan.kode_transaksi}`" />
 
-    <div class="flex flex-col gap-4 pb-8">
+    <div class="flex flex-col gap-4 pb-6">
+        <!-- Top Bar -->
         <div class="flex items-center justify-between gap-2">
-            <Button as-child variant="ghost" size="sm" class="-ml-2">
+            <Button
+                as-child
+                variant="ghost"
+                size="sm"
+                class="-ml-2 min-h-[40px] text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
+            >
                 <Link :href="index()">
                     <ArrowLeft class="size-4" />
                     Kembali
                 </Link>
             </Button>
-            <Badge variant="secondary" class="font-mono text-xs">
-                {{ penyewaan.kode_transaksi }}
-            </Badge>
+            <AssetCodeTag :code="penyewaan.kode_transaksi" />
         </div>
 
-        <!-- Summary -->
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-base">
-                    {{ penyewaan.barang?.nama_barang ?? '-' }} ×
-                    {{ penyewaan.jumlah_sewa }}
-                </CardTitle>
-                <CardDescription class="text-xs">
-                    Penyewa: {{ penyewaan.penyewa?.name ?? '-' }} · Tenggat:
-                    {{ formatTanggal(penyewaan.tgl_kembali_rencana) }}
-                </CardDescription>
-            </CardHeader>
-        </Card>
+        <!-- Transaction Summary Card -->
+        <section
+            class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h1 class="text-base font-bold text-slate-900">
+                        {{ penyewaan.barang?.nama_barang ?? '-' }}
+                        <span
+                            class="text-sm font-medium text-slate-500 tabular-nums"
+                        >
+                            × {{ penyewaan.jumlah_sewa }} unit
+                        </span>
+                    </h1>
+                    <div
+                        class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"
+                    >
+                        <span
+                            class="flex items-center gap-1 font-medium text-slate-700"
+                        >
+                            <UserIcon class="size-3.5 text-slate-400" />
+                            {{ penyewaan.penyewa?.name ?? '-' }}
+                        </span>
+                        <span class="flex items-center gap-1 tabular-nums">
+                            <Calendar class="size-3.5 text-slate-400" />
+                            Tenggat:
+                            {{ formatTanggal(penyewaan.tgl_kembali_rencana) }}
+                        </span>
+                    </div>
+                </div>
+                <StatusBadge
+                    :status="penyewaan.status_pembayaran"
+                    :label="
+                        penyewaan.status_pembayaran === 'lunas'
+                            ? 'Sewa Lunas'
+                            : 'Belum Bayar'
+                    "
+                />
+            </div>
+        </section>
 
         <!-- QR Scanner for Return Verification -->
-        <Card v-if="form.units.length > 0">
-            <CardHeader class="p-4 pb-2">
-                <div class="flex items-center justify-between">
-                    <CardTitle class="text-base">
-                        Scan QR Unit Kembali
-                    </CardTitle>
-                    <Badge variant="secondary">
-                        Terpindai: {{ verifiedUnitIds.length }} /
-                        {{ form.units.length }}
-                    </Badge>
+        <section
+            v-if="form.units.length > 0"
+            class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Verifikasi QR Unit Kembali
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Pindai stiker QR unit untuk mencocokkan fisik alat.
+                    </p>
                 </div>
-                <CardDescription class="text-xs">
-                    Pindai stiker QR unit yang dikembalikan untuk memastikan
-                    kesesuaian fisik.
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="p-4 pt-2">
-                <QrScanner
-                    ref="scannerRef"
-                    manual-placeholder="Ketik kode aset kembali (mis. CAM-0001)"
-                    manual-button-label="Cek"
-                    @scan="handleScanReturn"
-                />
-            </CardContent>
-        </Card>
+                <span
+                    class="inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums"
+                    :class="
+                        verifiedUnitIds.length === form.units.length
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-blue-100 text-blue-800'
+                    "
+                >
+                    {{ verifiedUnitIds.length }} / {{ form.units.length }}
+                    terpindai
+                </span>
+            </div>
+
+            <QrScanner
+                ref="scannerRef"
+                manual-placeholder="Ketik kode aset kembali (mis. CAM-0001)"
+                manual-button-label="Cek"
+                :feedback-status="scanFeedbackStatus"
+                :feedback-message="scanFeedbackMessage"
+                @scan="handleScanReturn"
+            />
+        </section>
 
         <!-- Per-Unit Condition Form -->
         <form @submit.prevent="submitReturn" class="flex flex-col gap-4">
-            <Card v-if="form.units.length > 0">
-                <CardHeader class="p-4 pb-2">
-                    <CardTitle class="text-base">
+            <section
+                v-if="form.units.length > 0"
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">
                         Pencatatan Kondisi Fisik Per Unit
-                    </CardTitle>
-                </CardHeader>
-                <CardContent class="space-y-3 p-4 pt-2">
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Ketuk kondisi aktual masing-masing unit saat diterima
+                        kembali.
+                    </p>
+                </div>
+
+                <div
+                    v-for="u in form.units"
+                    :key="u.id_unit"
+                    class="space-y-3 rounded-xl border p-3.5 transition-colors"
+                    :class="
+                        verifiedUnitIds.includes(u.id_unit)
+                            ? 'border-emerald-300 bg-emerald-50/40'
+                            : 'border-slate-200 bg-slate-50/60'
+                    "
+                >
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <AssetCodeTag :code="u.kode_aset" />
+                            <StatusBadge
+                                v-if="verifiedUnitIds.includes(u.id_unit)"
+                                status="cocok"
+                                label="Terpindai"
+                            />
+                        </div>
+                        <span class="text-[11px] font-medium text-slate-500">
+                            Keluar: {{ u.kondisi_keluar }}
+                        </span>
+                    </div>
+
+                    <!-- 4 Large Thumb-Friendly Condition Toggle Cards -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            class="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                !u.is_hilang && u.kondisi_kembali === 'baik'
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            "
+                            @click="selectCondition(u, 'baik')"
+                        >
+                            <CheckCircle2 class="size-4" />
+                            Baik
+                        </button>
+
+                        <button
+                            type="button"
+                            class="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                !u.is_hilang &&
+                                u.kondisi_kembali === 'rusak ringan'
+                                    ? 'border-amber-500 bg-amber-50 text-amber-800 ring-2 ring-amber-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            "
+                            @click="selectCondition(u, 'rusak ringan')"
+                        >
+                            Rusak Ringan
+                        </button>
+
+                        <button
+                            type="button"
+                            class="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                !u.is_hilang &&
+                                u.kondisi_kembali === 'rusak berat'
+                                    ? 'border-rose-600 bg-rose-50 text-rose-800 ring-2 ring-rose-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            "
+                            @click="selectCondition(u, 'rusak berat')"
+                        >
+                            Rusak Berat
+                        </button>
+
+                        <button
+                            type="button"
+                            class="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                u.is_hilang
+                                    ? 'border-rose-600 bg-rose-600 text-white ring-2 ring-rose-500/25'
+                                    : 'border-slate-200 bg-white text-rose-600 hover:bg-rose-50'
+                            "
+                            @click="selectCondition(u, 'hilang')"
+                        >
+                            <AlertTriangle class="size-4" />
+                            Hilang
+                        </button>
+                    </div>
+
+                    <Input
+                        v-model="u.catatan_unit"
+                        placeholder="Catatan kerusakan/kelengkapan (opsional)"
+                        class="min-h-[40px] border-slate-200 bg-white text-xs"
+                    />
+
                     <div
-                        v-for="u in form.units"
-                        :key="u.id_unit"
-                        class="space-y-2.5 rounded-xl border p-3"
+                        v-if="
+                            u.kondisi_kembali === 'rusak berat' || u.is_hilang
+                        "
+                        class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[11px] font-medium text-rose-800"
+                    >
+                        <AlertTriangle
+                            class="mt-0.5 size-3.5 shrink-0 text-rose-600"
+                        />
+                        <span>
+                            Status unit akan otomatis berubah menjadi
+                            <strong>{{
+                                u.is_hilang ? 'hilang' : 'rusak'
+                            }}</strong>
+                            dan tidak akan menambah stok tersedia barang.
+                        </span>
+                    </div>
+                </div>
+                <InputError :message="form.errors.units" />
+            </section>
+
+            <!-- Date & High-Contrast Automatic Fine Calculator -->
+            <section
+                class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="text-sm font-bold text-slate-900">
+                    Tanggal Kembali &amp; Perhitungan Denda
+                </h2>
+
+                <div class="grid gap-1.5">
+                    <Label for="tgl-kembali" class="text-xs font-semibold">
+                        Tanggal Kembali Aktual
+                    </Label>
+                    <Input
+                        id="tgl-kembali"
+                        v-model="form.tgl_kembali"
+                        type="date"
+                        required
+                        class="min-h-[44px] border-slate-200 bg-slate-50 focus-visible:bg-white"
+                    />
+                    <InputError :message="form.errors.tgl_kembali" />
+                </div>
+
+                <!-- High-Contrast Automatic Fine Box -->
+                <div
+                    class="rounded-xl border p-4"
+                    :class="
+                        hariTerlambat > 0
+                            ? 'border-rose-200 bg-rose-50 text-rose-900'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    "
+                >
+                    <div
+                        class="flex items-center justify-between gap-2 text-xs"
+                    >
+                        <span class="font-medium opacity-85"
+                            >Status Keterlambatan</span
+                        >
+                        <StatusBadge
+                            :status="
+                                hariTerlambat > 0 ? 'terlambat' : 'selesai'
+                            "
+                            :label="
+                                hariTerlambat > 0
+                                    ? `Terlambat ${hariTerlambat} hari`
+                                    : 'Tepat Waktu (0 hari)'
+                            "
+                        />
+                    </div>
+
+                    <p
+                        v-if="hariTerlambat > 0"
+                        class="mt-2 text-xs tabular-nums opacity-85"
+                    >
+                        {{ hariTerlambat }} hari ×
+                        {{ penyewaan.jumlah_sewa }} unit ×
+                        <CurrencyText
+                            :amount="penyewaan.barang?.denda_per_hari"
+                        />
+                    </p>
+
+                    <div
+                        class="mt-2.5 flex items-baseline justify-between border-t pt-2.5"
                         :class="
-                            verifiedUnitIds.includes(u.id_unit)
-                                ? 'border-emerald-500/50 bg-emerald-500/5'
-                                : ''
+                            hariTerlambat > 0
+                                ? 'border-rose-200/80'
+                                : 'border-emerald-200/80'
                         "
                     >
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="font-mono text-sm font-bold">
-                                    {{ u.kode_aset }}
-                                </span>
-                                <Badge
-                                    v-if="verifiedUnitIds.includes(u.id_unit)"
-                                    variant="secondary"
-                                    class="bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-300"
-                                >
-                                    <CheckCircle2 class="size-3" />
-                                    Terpindai
-                                </Badge>
-                            </div>
-                            <span class="text-[11px] text-muted-foreground">
-                                Keluar: {{ u.kondisi_keluar }}
-                            </span>
-                        </div>
+                        <span class="text-sm font-bold">Total Denda</span>
+                        <span class="text-xl font-bold">
+                            <CurrencyText :amount="estimasiDenda" />
+                        </span>
+                    </div>
+                </div>
 
-                        <div class="grid gap-2 sm:grid-cols-2">
-                            <select
-                                v-model="u.kondisi_kembali"
-                                class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-                            >
-                                <option value="baik">Baik</option>
-                                <option value="rusak ringan">
-                                    Rusak Ringan
-                                </option>
-                                <option value="rusak berat">Rusak Berat</option>
-                            </select>
-
-                            <label
-                                class="flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs"
-                            >
-                                <input
-                                    v-model="u.is_hilang"
-                                    type="checkbox"
-                                    class="size-4 rounded border-input accent-destructive"
-                                />
-                                <span class="text-destructive">
-                                    Tandai Unit Hilang
-                                </span>
-                            </label>
-                        </div>
-
-                        <Input
-                            v-model="u.catatan_unit"
-                            placeholder="Catatan kerusakan/kelengkapan (opsional)"
-                            class="h-8 text-xs"
-                        />
-
-                        <div
-                            v-if="
-                                u.kondisi_kembali === 'rusak berat' ||
-                                u.is_hilang
+                <!-- Fine Settlement Controls -->
+                <div v-if="estimasiDenda > 0" class="grid gap-2">
+                    <Label class="text-xs font-semibold">
+                        Status Pelunasan Denda
+                    </Label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button
+                            type="button"
+                            class="min-h-[44px] rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                form.status_denda === 'belum_lunas'
+                                    ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600'
                             "
-                            class="flex items-start gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-800 dark:text-amber-300"
+                            @click="form.status_denda = 'belum_lunas'"
                         >
-                            <AlertTriangle class="mt-0.5 size-3.5 shrink-0" />
-                            <span>
-                                Status unit akan menjadi
-                                <strong>{{
-                                    u.is_hilang ? 'hilang' : 'rusak'
-                                }}</strong>
-                                dan tidak otomatis menambah stok tersedia.
-                            </span>
-                        </div>
-                    </div>
-                    <InputError :message="form.errors.units" />
-                </CardContent>
-            </Card>
-
-            <!-- Date & Automatic Fine Calculator -->
-            <Card>
-                <CardHeader class="p-4 pb-2">
-                    <CardTitle class="text-base">
-                        Tanggal Kembali & Perhitungan Denda
-                    </CardTitle>
-                </CardHeader>
-                <CardContent class="space-y-3 p-4 pt-2">
-                    <div class="grid gap-2">
-                        <Label for="tgl-kembali">Tanggal Kembali Aktual</Label>
-                        <Input
-                            id="tgl-kembali"
-                            v-model="form.tgl_kembali"
-                            type="date"
-                            required
-                        />
-                        <InputError :message="form.errors.tgl_kembali" />
-                    </div>
-
-                    <div
-                        class="space-y-1.5 rounded-xl border bg-muted/30 p-3 text-xs"
-                    >
-                        <div class="flex justify-between">
-                            <span class="text-muted-foreground">
-                                Keterlambatan
-                            </span>
-                            <span
-                                class="font-semibold"
-                                :class="
-                                    hariTerlambat > 0
-                                        ? 'text-destructive'
-                                        : 'text-emerald-600 dark:text-emerald-400'
-                                "
-                            >
-                                {{
-                                    hariTerlambat > 0
-                                        ? `${hariTerlambat} hari terlambat`
-                                        : 'Tepat waktu (0 hari)'
-                                }}
-                            </span>
-                        </div>
-                        <div class="flex justify-between text-sm">
-                            <span class="font-medium">Total Denda</span>
-                            <span class="font-bold">
-                                {{ formatRupiah(estimasiDenda) }}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div v-if="estimasiDenda > 0" class="grid gap-2">
-                        <Label class="text-xs">Status Pelunasan Denda</Label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <Button
-                                type="button"
-                                size="sm"
-                                :variant="
-                                    form.status_denda === 'belum_lunas'
-                                        ? 'default'
-                                        : 'outline'
-                                "
-                                @click="form.status_denda = 'belum_lunas'"
-                            >
-                                Belum Lunas
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                :variant="
-                                    form.status_denda === 'lunas'
-                                        ? 'default'
-                                        : 'outline'
-                                "
-                                @click="form.status_denda = 'lunas'"
-                            >
-                                Lunas Sekarang
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div
-                        v-if="penyewaan.status_pembayaran === 'belum_bayar'"
-                        class="flex items-center gap-2 rounded-lg border p-2.5 text-xs"
-                    >
-                        <input
-                            id="mark-rent-paid"
-                            type="checkbox"
-                            :checked="form.status_pembayaran === 'lunas'"
-                            class="size-4 accent-primary"
-                            @change="
-                                form.status_pembayaran = (
-                                    $event.target as HTMLInputElement
-                                ).checked
-                                    ? 'lunas'
-                                    : 'belum_bayar'
+                            Belum Lunas
+                        </button>
+                        <button
+                            type="button"
+                            class="min-h-[44px] rounded-xl border px-3 text-xs font-bold transition-all"
+                            :class="
+                                form.status_denda === 'lunas'
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                                    : 'border-slate-200 bg-white text-slate-600'
                             "
-                        />
-                        <label for="mark-rent-paid">
-                            Sekaligus tandai biaya sewa ({{
-                                formatRupiah(penyewaan.total_biaya_sewa)
-                            }}) sudah Lunas
-                        </label>
+                            @click="form.status_denda = 'lunas'"
+                        >
+                            Lunas Sekarang
+                        </button>
                     </div>
+                </div>
 
-                    <div class="grid gap-2">
-                        <Label for="catatan-pengembalian">
-                            Catatan Pengembalian (Opsional)
-                        </Label>
-                        <textarea
-                            id="catatan-pengembalian"
-                            v-model="form.catatan_pengembalian"
-                            rows="2"
-                            class="flex min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                <!-- Optional Rent Payment Settlement -->
+                <label
+                    v-if="penyewaan.status_pembayaran === 'belum_bayar'"
+                    for="mark-rent-paid"
+                    class="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700"
+                >
+                    <input
+                        id="mark-rent-paid"
+                        type="checkbox"
+                        :checked="form.status_pembayaran === 'lunas'"
+                        class="size-4 shrink-0 rounded border-slate-300 accent-blue-600"
+                        @change="
+                            form.status_pembayaran = (
+                                $event.target as HTMLInputElement
+                            ).checked
+                                ? 'lunas'
+                                : 'belum_bayar'
+                        "
+                    />
+                    <span>
+                        Sekaligus tandai biaya sewa (
+                        <CurrencyText
+                            :amount="penyewaan.total_biaya_sewa"
+                            class="font-bold text-slate-900"
                         />
-                    </div>
-                </CardContent>
-            </Card>
+                        ) sudah Lunas
+                    </span>
+                </label>
+
+                <div class="grid gap-1.5">
+                    <Label
+                        for="catatan-pengembalian"
+                        class="text-xs font-semibold"
+                    >
+                        Catatan Pengembalian (Opsional)
+                    </Label>
+                    <textarea
+                        id="catatan-pengembalian"
+                        v-model="form.catatan_pengembalian"
+                        rows="2"
+                        placeholder="Catatan tambahan saat pemeriksaan alat..."
+                        class="flex min-h-20 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                    />
+                </div>
+            </section>
 
             <Button
                 type="submit"
-                class="h-12 w-full text-sm font-semibold"
+                class="min-h-[48px] w-full rounded-xl bg-blue-600 text-sm font-bold text-white shadow-sm hover:bg-blue-700 active:scale-[0.99]"
                 :disabled="form.processing"
             >
                 <PackageCheck class="size-5" />

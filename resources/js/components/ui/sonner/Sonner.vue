@@ -1,10 +1,10 @@
 <script lang="ts" setup>
-import type { ToasterProps } from "vue-sonner"
-import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "@lucide/vue"
-import { Toaster as Sonner } from "vue-sonner"
-import { cn } from "@/lib/utils"
+import type { ToasterProps } from"vue-sonner"
+import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from"@lucide/vue"
+import { Toaster as Sonner } from"vue-sonner"
+import { cn } from"@/lib/utils"
 
-import 'vue-sonner/style.css';
+import'vue-sonner/style.css';
 
 const props = defineProps<ToasterProps>()
 </script>
@@ -13,10 +13,10 @@ const props = defineProps<ToasterProps>()
   <Sonner
     :class="cn('toaster group', props.class)"
     :style="{
-      '--normal-bg': 'var(--popover)',
-      '--normal-text': 'var(--popover-foreground)',
-      '--normal-border': 'var(--border)',
-      '--border-radius': 'var(--radius)',
+     '--normal-bg':'var(--popover)',
+     '--normal-text':'var(--popover-foreground)',
+     '--normal-border':'var(--border)',
+     '--border-radius':'var(--radius)',
     }"
     v-bind="props"
   >

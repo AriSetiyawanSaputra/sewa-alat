@@ -3,7 +3,9 @@
 use App\Models\Barang;
 use App\Models\Kategori;
 use App\Models\UnitBarang;
+use App\Models\User;
 use Database\Seeders\UserSeeder;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('public homepage is accessible without login and renders real catalog, categories, and stats', function () {
@@ -176,3 +178,75 @@ test('login page respects demo_mode config and authenticates all three seeded de
     'petugas demo' => ['petugas@sewaalat.test', 'Petugas/Dashboard'],
     'penyewa demo' => ['penyewa@sewaalat.test', 'Penyewa/Dashboard'],
 ]);
+
+test('public catalog, penyewa catalog, and penyewa dashboard expose foto_url prop cleanly', function () {
+    Storage::fake('public');
+
+    $penyewa = User::factory()->penyewa()->create();
+    $cam = Kategori::query()->create([
+        'kode_kategori' => 'CAM',
+        'nama_kategori' => 'Kamera & Lensa',
+        'kode_warna' => '#2563EB',
+        'last_sequence' => 0,
+    ]);
+
+    Storage::disk('public')->put('barang/seed-sony-a7.jpg', 'fake-image-bytes');
+
+    $barangWithPhoto = Barang::query()->create([
+        'id_kategori' => $cam->id_kategori,
+        'nama_barang' => 'Alpha Camera With Photo',
+        'tipe_pelabelan' => 'unit',
+        'tarif_sewa_harian' => 350000,
+        'denda_per_hari' => 100000,
+        'stok_total' => 2,
+        'stok_tersedia' => 2,
+        'foto' => 'barang/seed-sony-a7.jpg',
+    ]);
+
+    $barangWithoutPhoto = Barang::query()->create([
+        'id_kategori' => $cam->id_kategori,
+        'nama_barang' => 'Beta Camera Without Photo',
+        'tipe_pelabelan' => 'unit',
+        'tarif_sewa_harian' => 200000,
+        'denda_per_hari' => 50000,
+        'stok_total' => 1,
+        'stok_tersedia' => 1,
+        'foto' => null,
+    ]);
+
+    $expectedUrl = Storage::disk('public')->url($barangWithPhoto->foto);
+
+    // Public catalog (GET /)
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Welcome')
+            ->has('barangs.data', 2)
+            ->where('barangs.data.0.nama_barang', $barangWithPhoto->nama_barang)
+            ->where('barangs.data.0.foto_url', $expectedUrl)
+            ->where('barangs.data.1.nama_barang', $barangWithoutPhoto->nama_barang)
+            ->where('barangs.data.1.foto_url', null)
+        );
+
+    // Penyewa catalog (GET /penyewa/katalog)
+    $this->actingAs($penyewa)
+        ->get(route('penyewa.katalog.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Penyewa/Katalog/Index')
+            ->has('barangs.data', 2)
+            ->where('barangs.data.0.foto_url', $expectedUrl)
+            ->where('barangs.data.1.foto_url', null)
+        );
+
+    // Penyewa dashboard (GET /dashboard)
+    $this->actingAs($penyewa)
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Penyewa/Dashboard')
+            ->has('katalogPreview', 2)
+            ->where('katalogPreview.0.foto_url', $expectedUrl)
+            ->where('katalogPreview.1.foto_url', null)
+        );
+});

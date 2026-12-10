@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
-    AlertTriangle,
     Calendar,
-    CheckCircle2,
     ChevronRight,
+    FileText,
     PackageCheck,
+    Printer,
+    QrCode,
     Search,
     User as UserIcon,
 } from '@lucide/vue';
 import { ref } from 'vue';
-import { Badge } from '@/components/ui/badge';
+import { toast } from 'vue-sonner';
+import QrScanner from '@/components/QrScanner.vue';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { unitLookup } from '@/routes/petugas';
 import { index, lunasDenda, show } from '@/routes/petugas/pengembalian';
-import { formatRupiah, formatTanggal } from '@/utils/format';
+import { show as strukShow } from '@/routes/struk';
+import { formatTanggal } from '@/utils/format';
 
 type ActiveRental = {
     id_penyewaan: number;
@@ -44,6 +50,7 @@ type RecentReturn = {
     total_denda: string;
     status_denda: 'tidak_ada' | 'belum_lunas' | 'lunas';
     penyewaan: {
+        id_penyewaan: number;
         kode_transaksi: string;
         penyewa: { name: string } | null;
         barang: { nama_barang: string } | null;
@@ -66,6 +73,62 @@ defineOptions({
 });
 
 const search = ref(props.filters.search);
+const scannerRef = ref<InstanceType<typeof QrScanner> | null>(null);
+const isLookingUp = ref(false);
+const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
+const scanFeedbackMessage = ref<string | null>(null);
+
+async function handleScanToReturn(kodeAset: string): Promise<void> {
+    if (isLookingUp.value) {
+        return;
+    }
+
+    isLookingUp.value = true;
+
+    try {
+        const response = await fetch(unitLookup.url(kodeAset), {
+            headers: { Accept: 'application/json' },
+        });
+        const data = (await response.json()) as {
+            found?: boolean;
+            message?: string;
+            active_penyewaan?: {
+                id_penyewaan: number;
+                kode_transaksi: string;
+            } | null;
+        };
+
+        if (!response.ok || !data.found) {
+            const msg = data.message ?? `Unit ${kodeAset} tidak ditemukan.`;
+            scannerRef.value?.playErrorFeedback();
+            scanFeedbackStatus.value = 'error';
+            scanFeedbackMessage.value = msg;
+            toast.error(msg);
+            return;
+        }
+
+        if (!data.active_penyewaan) {
+            const msg = `Unit ${kodeAset} tidak sedang tercatat dalam transaksi sewa aktif.`;
+            scannerRef.value?.playErrorFeedback();
+            scanFeedbackStatus.value = 'error';
+            scanFeedbackMessage.value = msg;
+            toast.error(msg);
+            return;
+        }
+
+        scanFeedbackStatus.value = 'success';
+        scanFeedbackMessage.value = `Transaksi ${data.active_penyewaan.kode_transaksi} ditemukan. Membuka form pengembalian...`;
+        router.visit(show.url(data.active_penyewaan.id_penyewaan));
+    } catch {
+        const msg = 'Gagal memeriksa kode aset ke server.';
+        scannerRef.value?.playErrorFeedback();
+        scanFeedbackStatus.value = 'error';
+        scanFeedbackMessage.value = msg;
+        toast.error(msg);
+    } finally {
+        isLookingUp.value = false;
+    }
+}
 
 function applySearch(): void {
     router.get(
@@ -88,163 +151,275 @@ function markPaid(idPengembalian: number): void {
     <Head title="Pengembalian Alat" />
 
     <div class="flex flex-col gap-4">
+        <!-- Fast Scan QR / Manual Asset Code to Locate Active Rental -->
+        <section
+            class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <div class="flex items-center gap-2">
+                <div
+                    class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"
+                >
+                    <QrCode class="size-4" />
+                </div>
+                <div>
+                    <h1 class="text-sm font-bold text-slate-900">
+                        Scan QR Unit Kembali
+                    </h1>
+                    <p class="text-xs text-slate-500">
+                        Pindai stiker QR atau ketik kode aset untuk langsung
+                        membuka transaksi pengembalian.
+                    </p>
+                </div>
+            </div>
+
+            <QrScanner
+                ref="scannerRef"
+                manual-placeholder="Ketik kode aset kembali (mis. CAM-0001)"
+                manual-button-label="Buka"
+                :disabled="isLookingUp"
+                :feedback-status="scanFeedbackStatus"
+                :feedback-message="scanFeedbackMessage"
+                @scan="handleScanToReturn"
+            />
+        </section>
+
+        <!-- Search Filter -->
         <form @submit.prevent="applySearch" class="flex gap-2">
             <div class="relative flex-1">
                 <Search
-                    class="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
+                    class="pointer-events-none absolute top-3 left-3.5 size-4 text-slate-400"
                 />
                 <Input
                     v-model="search"
                     placeholder="Cari kode transaksi, kode aset, penyewa..."
-                    class="pl-9"
+                    class="min-h-[44px] rounded-xl border-slate-200 bg-white pl-10"
                 />
             </div>
-            <Button type="submit" variant="secondary" size="sm">Cari</Button>
+            <Button
+                type="submit"
+                variant="outline"
+                class="min-h-[44px] rounded-xl border-slate-200 bg-white px-4 font-semibold text-slate-700 hover:bg-slate-50"
+            >
+                Cari
+            </Button>
         </form>
 
         <!-- Active Rentals Awaiting Return -->
-        <div class="space-y-2.5">
+        <section class="space-y-2.5">
             <h2
-                class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                class="px-0.5 text-xs font-semibold tracking-wider text-slate-500 uppercase tabular-nums"
             >
                 Sedang Disewa ({{ activeRentals.length }})
             </h2>
 
-            <Link
+            <div
                 v-for="rental in activeRentals"
                 :key="rental.id_penyewaan"
-                :href="show(rental.id_penyewaan)"
-                class="block"
+                class="overflow-hidden rounded-xl border bg-white shadow-2xs transition-all hover:border-blue-300"
+                :class="
+                    isOverdue(rental.tgl_kembali_rencana)
+                        ? 'border-rose-300'
+                        : 'border-slate-200'
+                "
             >
-                <Card
-                    class="transition-colors hover:border-primary/40 hover:bg-accent/30"
+                <Link
+                    :href="show(rental.id_penyewaan)"
+                    class="group block space-y-2.5 p-4 active:scale-[0.995]"
                 >
-                    <CardContent class="p-4">
-                        <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0 space-y-1.5">
-                                <div
-                                    class="flex flex-wrap items-center gap-1.5"
-                                >
-                                    <span class="font-mono text-xs font-bold">
-                                        {{ rental.kode_transaksi }}
-                                    </span>
-                                    <Badge
-                                        v-if="
-                                            isOverdue(
-                                                rental.tgl_kembali_rencana,
-                                            )
-                                        "
-                                        variant="destructive"
-                                        class="text-[10px]"
-                                    >
-                                        <AlertTriangle class="size-3" />
-                                        Terlambat
-                                    </Badge>
-                                </div>
-                                <p class="truncate text-sm font-semibold">
-                                    {{ rental.barang?.nama_barang ?? '-' }} ×
-                                    {{ rental.jumlah_sewa }}
-                                </p>
-                                <div
-                                    class="flex flex-wrap gap-3 text-xs text-muted-foreground"
-                                >
-                                    <span class="flex items-center gap-1">
-                                        <UserIcon class="size-3.5" />
-                                        {{ rental.penyewa?.name ?? '-' }}
-                                    </span>
-                                    <span class="flex items-center gap-1">
-                                        <Calendar class="size-3.5" />
-                                        Tenggat:
-                                        {{
-                                            formatTanggal(
-                                                rental.tgl_kembali_rencana,
-                                            )
-                                        }}
-                                    </span>
-                                </div>
-                                <div
-                                    v-if="rental.units.length > 0"
-                                    class="flex flex-wrap gap-1 pt-0.5"
-                                >
-                                    <Badge
-                                        v-for="u in rental.units"
-                                        :key="u.id"
-                                        variant="outline"
-                                        class="font-mono text-[10px]"
-                                    >
-                                        {{ u.unit?.kode_aset ?? '-' }}
-                                    </Badge>
-                                </div>
-                            </div>
-                            <ChevronRight
-                                class="mt-1 size-4 shrink-0 text-muted-foreground"
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <AssetCodeTag :code="rental.kode_transaksi" />
+                            <StatusBadge
+                                v-if="isOverdue(rental.tgl_kembali_rencana)"
+                                status="terlambat"
+                                label="Melewati Tenggat"
+                            />
+                            <StatusBadge
+                                v-else
+                                status="disewa"
+                                label="Sedang Disewa"
                             />
                         </div>
-                    </CardContent>
-                </Card>
-            </Link>
+                        <ChevronRight
+                            class="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5"
+                        />
+                    </div>
 
-            <Card v-if="activeRentals.length === 0">
-                <CardContent
-                    class="flex flex-col items-center gap-2 py-8 text-center"
+                    <div>
+                        <p class="text-base font-bold text-slate-900">
+                            {{ rental.barang?.nama_barang ?? '-' }}
+                            <span
+                                class="text-sm font-medium text-slate-500 tabular-nums"
+                            >
+                                × {{ rental.jumlah_sewa }}
+                            </span>
+                        </p>
+                        <div
+                            class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500"
+                        >
+                            <span
+                                class="flex items-center gap-1 font-medium text-slate-700"
+                            >
+                                <UserIcon class="size-3.5 text-slate-400" />
+                                {{ rental.penyewa?.name ?? '-' }}
+                            </span>
+                            <span
+                                class="flex items-center gap-1 tabular-nums"
+                                :class="
+                                    isOverdue(rental.tgl_kembali_rencana)
+                                        ? 'font-semibold text-rose-700'
+                                        : ''
+                                "
+                            >
+                                <Calendar class="size-3.5" />
+                                Tenggat:
+                                {{ formatTanggal(rental.tgl_kembali_rencana) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div
+                        v-if="rental.units.length > 0"
+                        class="flex flex-wrap gap-1.5 pt-0.5"
+                    >
+                        <AssetCodeTag
+                            v-for="u in rental.units"
+                            :key="u.id"
+                            :code="u.unit?.kode_aset ?? '-'"
+                        />
+                    </div>
+                </Link>
+
+                <div
+                    class="grid grid-cols-2 gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-2.5"
                 >
-                    <PackageCheck class="size-8 text-muted-foreground" />
-                    <p class="text-sm font-medium">
-                        Tidak ada alat yang sedang disewa
-                    </p>
-                </CardContent>
-            </Card>
-        </div>
+                    <a
+                        :href="
+                            strukShow.url(rental.id_penyewaan, {
+                                query: { format: 'thermal' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-[0.98]"
+                    >
+                        <Printer class="size-4" />
+                        Struk Thermal
+                    </a>
+                    <a
+                        :href="
+                            strukShow.url(rental.id_penyewaan, {
+                                query: { format: 'a5' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                    >
+                        <FileText class="size-4" />
+                        Bukti A5
+                    </a>
+                </div>
+            </div>
+
+            <div
+                v-if="activeRentals.length === 0"
+                class="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-2xs"
+            >
+                <PackageCheck class="size-9 text-slate-300" />
+                <p class="text-sm font-semibold text-slate-900">
+                    Tidak ada alat yang sedang disewa
+                </p>
+            </div>
+        </section>
 
         <!-- Recent Returns & Unpaid Fines -->
-        <Card v-if="recentReturns.length > 0">
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-sm">
-                    Riwayat Pengembalian Terbaru
-                </CardTitle>
-            </CardHeader>
-            <CardContent class="divide-y p-4 pt-0">
+        <section
+            v-if="recentReturns.length > 0"
+            class="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <h2 class="mb-2 text-sm font-bold text-slate-900">
+                Riwayat Pengembalian Terbaru
+            </h2>
+
+            <div class="divide-y divide-slate-100">
                 <div
                     v-for="ret in recentReturns"
                     :key="ret.id_pengembalian"
-                    class="flex items-center justify-between gap-2 py-3 text-xs"
+                    class="flex flex-col gap-2.5 py-3 text-xs"
                 >
-                    <div class="min-w-0 space-y-0.5">
-                        <p class="font-mono font-bold">
-                            {{ ret.penyewaan?.kode_transaksi ?? '-' }}
-                        </p>
-                        <p class="truncate text-muted-foreground">
-                            {{ ret.penyewaan?.penyewa?.name ?? '-' }} ·
-                            {{ ret.penyewaan?.barang?.nama_barang ?? '-' }}
-                        </p>
-                        <p class="text-[11px] text-muted-foreground">
-                            Kembali: {{ formatTanggal(ret.tgl_kembali) }} ·
-                            Denda:
-                            <strong>{{ formatRupiah(ret.total_denda) }}</strong>
-                        </p>
+                    <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                    >
+                        <div class="min-w-0 space-y-1">
+                            <AssetCodeTag
+                                :code="ret.penyewaan?.kode_transaksi ?? '-'"
+                            />
+                            <p class="truncate font-medium text-slate-800">
+                                {{ ret.penyewaan?.penyewa?.name ?? '-' }} ·
+                                {{ ret.penyewaan?.barang?.nama_barang ?? '-' }}
+                            </p>
+                            <p class="text-[11px] text-slate-500 tabular-nums">
+                                Kembali: {{ formatTanggal(ret.tgl_kembali) }} ·
+                                Denda:
+                                <CurrencyText
+                                    :amount="ret.total_denda"
+                                    class="font-bold text-slate-800"
+                                />
+                            </p>
+                        </div>
+
+                        <div class="shrink-0">
+                            <Button
+                                v-if="ret.status_denda === 'belum_lunas'"
+                                size="sm"
+                                class="min-h-[40px] rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700"
+                                @click="markPaid(ret.id_pengembalian)"
+                            >
+                                Lunasi Denda
+                            </Button>
+                            <StatusBadge
+                                v-else
+                                :status="ret.status_denda"
+                                :label="
+                                    ret.status_denda === 'lunas'
+                                        ? 'Denda Lunas'
+                                        : 'Tepat Waktu'
+                                "
+                            />
+                        </div>
                     </div>
-                    <div class="shrink-0">
-                        <Button
-                            v-if="ret.status_denda === 'belum_lunas'"
-                            size="sm"
-                            variant="destructive"
-                            class="h-8 text-xs"
-                            @click="markPaid(ret.id_pengembalian)"
+
+                    <div v-if="ret.penyewaan" class="grid grid-cols-2 gap-2">
+                        <a
+                            :href="
+                                strukShow.url(ret.penyewaan.id_penyewaan, {
+                                    query: { format: 'thermal' },
+                                })
+                            "
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-bold text-white shadow-2xs transition hover:bg-blue-700 active:scale-[0.98]"
                         >
-                            Lunasi Denda
-                        </Button>
-                        <Badge
-                            v-else-if="ret.status_denda === 'lunas'"
-                            variant="secondary"
-                            class="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            <Printer class="size-4" />
+                            Struk Thermal
+                        </a>
+                        <a
+                            :href="
+                                strukShow.url(ret.penyewaan.id_penyewaan, {
+                                    query: { format: 'a5' },
+                                })
+                            "
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
                         >
-                            <CheckCircle2 class="size-3" />
-                            Lunas
-                        </Badge>
-                        <Badge v-else variant="outline">Tepat Waktu</Badge>
+                            <FileText class="size-4" />
+                            Bukti A5
+                        </a>
                     </div>
                 </div>
-            </CardContent>
-        </Card>
+            </div>
+        </section>
     </div>
 </template>

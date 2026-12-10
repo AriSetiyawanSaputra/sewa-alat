@@ -12,6 +12,7 @@ use App\Services\UnitBarangService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,7 +34,7 @@ class UnitBarangController extends Controller
         $statusUnit = trim((string) $request->string('status_unit'));
 
         $units = UnitBarang::query()
-            ->with(['barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan', 'barang.kategori:id_kategori,kode_kategori,nama_kategori,kode_warna'])
+            ->with(['barang:id_barang,id_kategori,nama_barang,merk_model,tipe_pelabelan,foto', 'barang.kategori:id_kategori,kode_kategori,nama_kategori,kode_warna'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($subQuery) use ($search): void {
                     $subQuery
@@ -60,12 +61,13 @@ class UnitBarangController extends Controller
                 'status_unit' => $unit->status_unit,
                 'kondisi_fisik' => $unit->kondisi_fisik,
                 'foto_awal' => $unit->foto_awal,
-                'foto_awal_url' => $unit->foto_awal !== null ? '/storage/'.$unit->foto_awal : null,
+                'foto_awal_url' => $unit->foto_awal !== null ? Storage::disk('public')->url($unit->foto_awal) : null,
                 'barang' => $unit->barang !== null ? [
                     'id_barang' => $unit->barang->id_barang,
                     'nama_barang' => $unit->barang->nama_barang,
                     'merk_model' => $unit->barang->merk_model,
                     'tipe_pelabelan' => $unit->barang->tipe_pelabelan,
+                    'foto_url' => $unit->barang->foto_url,
                     'kategori' => $unit->barang->kategori !== null ? [
                         'id_kategori' => $unit->barang->kategori->id_kategori,
                         'kode_kategori' => $unit->barang->kategori->kode_kategori,
@@ -80,7 +82,7 @@ class UnitBarangController extends Controller
             ->with('kategori:id_kategori,kode_kategori,kode_warna')
             ->whereIn('tipe_pelabelan', ['unit', 'bendera'])
             ->orderBy('nama_barang')
-            ->get(['id_barang', 'id_kategori', 'nama_barang', 'merk_model', 'tipe_pelabelan']);
+            ->get(['id_barang', 'id_kategori', 'nama_barang', 'merk_model', 'tipe_pelabelan', 'foto']);
 
         $kategoris = Kategori::query()
             ->orderBy('kode_kategori')

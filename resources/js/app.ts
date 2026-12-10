@@ -2,6 +2,7 @@ import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
+import PenyewaLayout from '@/layouts/PenyewaLayout.vue';
 import PetugasMobileLayout from '@/layouts/PetugasMobileLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
@@ -20,6 +21,8 @@ void createInertiaApp({
                 return [AppLayout, SettingsLayout];
             case name.startsWith('Petugas/'):
                 return PetugasMobileLayout;
+            case name.startsWith('Penyewa/'):
+                return PenyewaLayout;
             default:
                 return AppLayout;
         }

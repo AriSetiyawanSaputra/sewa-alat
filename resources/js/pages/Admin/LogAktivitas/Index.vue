@@ -1,20 +1,15 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Activity, Search } from '@lucide/vue';
+import { Activity, Clock, Search } from '@lucide/vue';
 import { ref } from 'vue';
 import PaginationLinks, {
     type PaginationLink,
 } from '@/components/PaginationLinks.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
 import { index } from '@/routes/admin/log-aktivitas';
 import { formatRoleLabel, formatTanggal } from '@/utils/format';
@@ -105,21 +100,32 @@ function resetFilters(): void {
     applyFilters();
 }
 
-function aksiBadgeClass(aksi: string): string {
-    if (aksi.includes('DITOLAK') || aksi.includes('HAPUS')) {
-        return 'bg-destructive/15 text-destructive';
+function mapAksiTone(aksi: string): string {
+    const upper = aksi.toUpperCase();
+    if (
+        upper.includes('DITOLAK') ||
+        upper.includes('HAPUS') ||
+        upper.includes('HILANG') ||
+        upper.includes('RUSAK')
+    ) {
+        return 'ditolak';
     }
     if (
-        aksi.includes('LUNAS') ||
-        aksi.includes('SELESAI') ||
-        aksi.includes('DIKEMBALIKAN')
+        upper.includes('LUNAS') ||
+        upper.includes('SELESAI') ||
+        upper.includes('DIKEMBALIKAN') ||
+        upper.includes('PENGEMBALIAN')
     ) {
-        return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        return 'selesai';
     }
-    if (aksi.includes('DISETUJUI') || aksi.includes('REGISTRASI')) {
-        return 'bg-blue-500/15 text-blue-700 dark:text-blue-300';
+    if (
+        upper.includes('DISETUJUI') ||
+        upper.includes('REGISTRASI') ||
+        upper.includes('SERAH')
+    ) {
+        return 'disetujui';
     }
-    return 'bg-muted text-foreground';
+    return 'menunggu';
 }
 </script>
 
@@ -127,204 +133,292 @@ function aksiBadgeClass(aksi: string): string {
     <Head title="Audit Trail (Log Aktivitas)" />
 
     <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
-        <div>
-            <h1 class="text-2xl font-bold tracking-tight">
-                Audit Trail (Log Aktivitas Sistem)
-            </h1>
-            <p class="text-sm text-muted-foreground">
-                Rekam jejak otomatis seluruh transaksi penyewaan, pembayaran,
-                pengembalian, perubahan unit fisik, dan sesi stock opname.
-            </p>
+        <!-- Page Header -->
+        <div
+            class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+        >
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+                    Audit Trail (Log Aktivitas)
+                </h1>
+                <p class="mt-1 text-sm text-slate-500">
+                    Rekam jejak kronologis otomatis seluruh transaksi penyewaan,
+                    pembayaran, pengembalian, perubahan unit fisik, dan stock
+                    opname.
+                </p>
+            </div>
+            <span
+                class="inline-flex items-center gap-1.5 self-start rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 tabular-nums sm:self-auto"
+            >
+                <Activity class="size-3.5 text-blue-600" />
+                {{ logs.total }} entri tercatat
+            </span>
         </div>
 
-        <Card>
-            <CardHeader class="pb-4">
-                <CardTitle class="text-base">Filter Riwayat Audit</CardTitle>
-                <CardDescription>
-                    Saring log berdasarkan kata kunci, aktor pengguna, jenis
-                    aksi, modul/tabel, atau rentang tanggal.
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="space-y-4">
-                <form
-                    @submit.prevent="applyFilters"
-                    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-12"
-                >
-                    <div class="relative lg:col-span-3">
-                        <Search
-                            class="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
-                        />
-                        <Input
-                            v-model="search"
-                            placeholder="Cari deskripsi, aksi, atau IP..."
-                            class="pl-9"
-                        />
-                    </div>
-                    <select
-                        v-model="userFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-2 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Semua Aktor</option>
-                        <option
-                            v-for="u in users"
-                            :key="u.id"
-                            :value="String(u.id)"
+        <!-- Structured Filter Bar Card -->
+        <div
+            class="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <form @submit.prevent="applyFilters" class="space-y-3">
+                <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-12">
+                    <div class="grid gap-1.5 lg:col-span-4">
+                        <Label
+                            for="log-search"
+                            class="text-xs font-medium text-slate-500"
                         >
-                            {{ u.name }} ({{ u.role }})
-                        </option>
-                    </select>
-                    <select
-                        v-model="aksiFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-2 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Semua Aksi</option>
-                        <option v-for="a in aksiOptions" :key="a" :value="a">
-                            {{ a }}
-                        </option>
-                    </select>
-                    <select
-                        v-model="tabelFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-2 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Semua Modul</option>
-                        <option v-for="t in tabelOptions" :key="t" :value="t">
-                            {{ t }}
-                        </option>
-                    </select>
-                    <Input
-                        v-model="tglMulai"
-                        type="date"
-                        title="Dari tanggal"
-                        class="lg:col-span-1"
-                    />
-                    <Input
-                        v-model="tglSelesai"
-                        type="date"
-                        title="Sampai tanggal"
-                        class="lg:col-span-1"
-                    />
-                    <div class="flex gap-1.5 lg:col-span-1">
-                        <Button
-                            type="submit"
-                            variant="secondary"
-                            size="sm"
-                            class="w-full"
-                            >Filter</Button
-                        >
+                            Kata Kunci
+                        </Label>
+                        <div class="relative">
+                            <Search
+                                class="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400"
+                            />
+                            <Input
+                                id="log-search"
+                                v-model="search"
+                                placeholder="Cari deskripsi, aksi, atau IP..."
+                                class="border-slate-200 bg-slate-50/70 pl-9 focus-visible:bg-white"
+                            />
+                        </div>
                     </div>
-                </form>
+
+                    <div class="grid gap-1.5 lg:col-span-3">
+                        <Label
+                            for="log-user"
+                            class="text-xs font-medium text-slate-500"
+                        >
+                            Aktor Pengguna
+                        </Label>
+                        <select
+                            id="log-user"
+                            v-model="userFilter"
+                            class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            @change="applyFilters"
+                        >
+                            <option value="">Semua Aktor</option>
+                            <option
+                                v-for="u in users"
+                                :key="u.id"
+                                :value="String(u.id)"
+                            >
+                                {{ u.name }} ({{ u.role }})
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="grid gap-1.5 lg:col-span-3">
+                        <Label
+                            for="log-aksi"
+                            class="text-xs font-medium text-slate-500"
+                        >
+                            Jenis Aksi
+                        </Label>
+                        <select
+                            id="log-aksi"
+                            v-model="aksiFilter"
+                            class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            @change="applyFilters"
+                        >
+                            <option value="">Semua Aksi</option>
+                            <option
+                                v-for="a in aksiOptions"
+                                :key="a"
+                                :value="a"
+                            >
+                                {{ a }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <div class="grid gap-1.5 lg:col-span-2">
+                        <Label
+                            for="log-modul"
+                            class="text-xs font-medium text-slate-500"
+                        >
+                            Modul / Tabel
+                        </Label>
+                        <select
+                            id="log-modul"
+                            v-model="tabelFilter"
+                            class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                            @change="applyFilters"
+                        >
+                            <option value="">Semua Modul</option>
+                            <option
+                                v-for="t in tabelOptions"
+                                :key="t"
+                                :value="t"
+                            >
+                                {{ t }}
+                            </option>
+                        </select>
+                    </div>
+                </div>
 
                 <div
-                    v-if="
-                        search ||
-                        userFilter ||
-                        aksiFilter ||
-                        tabelFilter ||
-                        tglMulai ||
-                        tglSelesai
-                    "
-                    class="flex justify-end"
+                    class="flex flex-col items-stretch justify-between gap-3 border-t border-slate-100 pt-3 sm:flex-row sm:items-end"
                 >
-                    <Button variant="ghost" size="sm" @click="resetFilters">
-                        Reset Semua Filter
-                    </Button>
-                </div>
-
-                <div class="overflow-x-auto rounded-lg border">
-                    <table class="w-full text-left text-sm">
-                        <thead class="border-b bg-muted/50 text-xs uppercase">
-                            <tr>
-                                <th class="px-4 py-3 font-semibold">Waktu</th>
-                                <th class="px-4 py-3 font-semibold">Aktor</th>
-                                <th class="px-4 py-3 font-semibold">Aksi</th>
-                                <th class="px-4 py-3 font-semibold">
-                                    Modul / Ref
-                                </th>
-                                <th class="px-4 py-3 font-semibold">
-                                    Deskripsi
-                                </th>
-                                <th class="px-4 py-3 font-semibold">IP</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y">
-                            <tr
-                                v-for="log in logs.data"
-                                :key="log.id_log"
-                                class="hover:bg-muted/30"
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="grid gap-1.5">
+                            <Label
+                                for="log-tgl-mulai"
+                                class="text-xs font-medium text-slate-500"
                             >
-                                <td
-                                    class="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground"
+                                Dari Tanggal
+                            </Label>
+                            <Input
+                                id="log-tgl-mulai"
+                                v-model="tglMulai"
+                                type="date"
+                                class="border-slate-200 bg-slate-50/70 focus-visible:bg-white"
+                            />
+                        </div>
+                        <div class="grid gap-1.5">
+                            <Label
+                                for="log-tgl-selesai"
+                                class="text-xs font-medium text-slate-500"
+                            >
+                                Sampai Tanggal
+                            </Label>
+                            <Input
+                                id="log-tgl-selesai"
+                                v-model="tglSelesai"
+                                type="date"
+                                class="border-slate-200 bg-slate-50/70 focus-visible:bg-white"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <Button
+                            v-if="
+                                search ||
+                                userFilter ||
+                                aksiFilter ||
+                                tabelFilter ||
+                                tglMulai ||
+                                tglSelesai
+                            "
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            class="text-slate-500 hover:text-slate-900"
+                            @click="resetFilters"
+                        >
+                            Reset Filter
+                        </Button>
+                        <Button
+                            type="submit"
+                            size="sm"
+                            class="bg-blue-600 text-white hover:bg-blue-700"
+                        >
+                            Terapkan Filter
+                        </Button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Chronological Audit Table Panel -->
+        <div class="rounded-xl border border-slate-200 bg-white shadow-2xs">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead
+                        class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                    >
+                        <tr>
+                            <th class="px-5 py-3">Waktu</th>
+                            <th class="px-5 py-3">Aktor</th>
+                            <th class="px-5 py-3">Aksi</th>
+                            <th class="px-5 py-3">Modul / Ref</th>
+                            <th class="px-5 py-3">Deskripsi</th>
+                            <th class="px-5 py-3">IP Address</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr
+                            v-for="log in logs.data"
+                            :key="log.id_log"
+                            class="transition-colors hover:bg-blue-50/40"
+                        >
+                            <td class="px-5 py-3.5 whitespace-nowrap">
+                                <div
+                                    class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 tabular-nums"
                                 >
-                                    {{ formatTanggal(log.created_at, true) }}
-                                </td>
-                                <td class="px-4 py-3">
-                                    <div
-                                        v-if="log.user"
-                                        class="text-xs font-medium"
-                                    >
-                                        {{ log.user.name }}
-                                        <span
-                                            class="block text-[11px] font-normal text-muted-foreground"
-                                        >
-                                            {{ formatRoleLabel(log.user.role) }}
-                                        </span>
-                                    </div>
-                                    <span
-                                        v-else
-                                        class="text-xs text-muted-foreground"
-                                    >
-                                        Sistem
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <Badge
-                                        variant="secondary"
-                                        class="font-mono text-[11px]"
-                                        :class="aksiBadgeClass(log.aksi)"
-                                    >
-                                        {{ log.aksi }}
-                                    </Badge>
-                                </td>
-                                <td class="px-4 py-3 font-mono text-xs">
-                                    {{ log.tabel_terkait }}#{{
-                                        log.id_referensi
-                                    }}
-                                </td>
-                                <td class="max-w-md px-4 py-3 text-xs">
-                                    {{ log.deskripsi }}
-                                </td>
-                                <td
-                                    class="px-4 py-3 font-mono text-xs text-muted-foreground"
-                                >
-                                    {{ log.ip_address ?? '-' }}
-                                </td>
-                            </tr>
-                            <tr v-if="logs.data.length === 0">
-                                <td
-                                    colspan="6"
-                                    class="px-4 py-10 text-center text-muted-foreground"
-                                >
-                                    <Activity
-                                        class="mx-auto mb-2 size-8 opacity-40"
+                                    <Clock
+                                        class="size-3.5 shrink-0 text-slate-400"
                                     />
+                                    <span>{{
+                                        formatTanggal(log.created_at, true)
+                                    }}</span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-3.5">
+                                <div v-if="log.user" class="text-xs">
+                                    <span class="font-semibold text-slate-900">
+                                        {{ log.user.name }}
+                                    </span>
+                                    <span
+                                        class="block text-[11px] text-slate-500"
+                                    >
+                                        {{ formatRoleLabel(log.user.role) }}
+                                    </span>
+                                </div>
+                                <span
+                                    v-else
+                                    class="text-xs font-medium text-slate-400 italic"
+                                >
+                                    Sistem
+                                </span>
+                            </td>
+                            <td class="px-5 py-3.5">
+                                <StatusBadge
+                                    :status="mapAksiTone(log.aksi)"
+                                    :label="log.aksi"
+                                    class="font-mono text-[11px] tracking-wider"
+                                />
+                            </td>
+                            <td class="px-5 py-3.5">
+                                <AssetCodeTag
+                                    :code="`${log.tabel_terkait}#${log.id_referensi}`"
+                                />
+                            </td>
+                            <td
+                                class="max-w-md px-5 py-3.5 text-xs leading-relaxed text-slate-700"
+                            >
+                                {{ log.deskripsi }}
+                            </td>
+                            <td
+                                class="px-5 py-3.5 font-mono text-xs text-slate-500 tabular-nums"
+                            >
+                                {{ log.ip_address ?? '-' }}
+                            </td>
+                        </tr>
+                        <tr v-if="logs.data.length === 0">
+                            <td
+                                colspan="6"
+                                class="px-5 py-12 text-center text-slate-500"
+                            >
+                                <Activity
+                                    class="mx-auto mb-2 size-8 text-slate-300"
+                                />
+                                <p class="text-sm font-medium">
                                     Belum ada catatan aktivitas yang sesuai
                                     filter.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                </p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
 
+            <div class="px-5 pb-4">
                 <PaginationLinks
                     :links="logs.links"
                     :from="logs.from"
                     :to="logs.to"
                     :total="logs.total"
                 />
-            </CardContent>
-        </Card>
+            </div>
+        </div>
     </div>
 </template>

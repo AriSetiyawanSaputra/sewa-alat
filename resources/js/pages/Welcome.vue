@@ -23,16 +23,13 @@ import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import PaginationLinks, {
     type PaginationLink,
 } from '@/components/PaginationLinks.vue';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import BarangCard from '@/components/shared/BarangCard.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardFooter,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -44,7 +41,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { dashboard, home, login, register } from '@/routes';
 import { create as penyewaSewaCreate } from '@/routes/penyewa/penyewaan';
-import { formatRoleLabel, formatRupiah } from '@/utils/format';
+import { formatRoleLabel } from '@/utils/format';
 
 type PublicKategori = {
     id_kategori: number;
@@ -66,6 +63,8 @@ type PublicBarang = {
     stok_total: number;
     stok_tersedia: number;
     deskripsi: string | null;
+    foto: string | null;
+    foto_url: string | null;
     kategori: {
         id_kategori: number;
         kode_kategori: string;
@@ -103,6 +102,11 @@ const mobileMenuOpen = ref(false);
 const search = ref(props.filters.search);
 const selectedKategoriId = ref(props.filters.kategori_id);
 const detailBarang = ref<PublicBarang | null>(null);
+const detailImageError = ref(false);
+
+watch(detailBarang, () => {
+    detailImageError.value = false;
+});
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -181,28 +185,32 @@ function labelPelabelan(tipe: PublicBarang['tipe_pelabelan']): string {
 
 const features = [
     {
+        number: '01',
         icon: QrCode,
         title: 'Identitas Aset QR 3 Lapis',
         description:
-            'Setiap unit dilacak unik lewat Barcode Pabrik, Kode Aset Monotonik (mis. CAM-0001), dan Nomor Seri pabrikan.',
+            'Pelacakan presisi tiap unit lewat Barcode Pabrik, Kode Aset Monotonik (CAM-0001), dan Nomor Seri pabrikan.',
     },
     {
+        number: '02',
         icon: Boxes,
         title: 'Stok Tersedia Real-Time',
         description:
-            'Ketersediaan katalog disinkronkan langsung dari status aktual unit fisik di gudang — bebas double-booking.',
+            'Ketersediaan katalog disinkronkan langsung dari unit fisik berstatus tersedia — bebas risiko double-booking.',
     },
     {
+        number: '03',
         icon: Calculator,
         title: 'Tarif & Denda Transparan',
         description:
-            'Estimasi biaya sewa harian dikunci saat pengajuan, lengkap dengan kalkulasi denda keterlambatan otomatis.',
+            'Estimasi biaya sewa harian terkunci saat pengajuan, disertai perhitungan denda keterlambatan otomatis.',
     },
     {
+        number: '04',
         icon: Smartphone,
         title: 'Mobile Scanner & Stock Opname',
         description:
-            'Petugas memindai QR langsung dari kamera HP untuk serah terima, pengembalian, dan audit gudang berkala.',
+            'Operasional serah terima, pengembalian, hingga audit gudang dilakukan langsung dari kamera smartphone petugas.',
     },
 ];
 
@@ -211,25 +219,25 @@ const steps = [
         step: '01',
         title: 'Pilih Peralatan',
         description:
-            'Telusuri katalog real-time berdasarkan kategori warna dan cek ketersediaan unit serta tarif harian.',
+            'Filter katalog berdasarkan kategori warna dan cek ketersediaan unit serta tarif harian secara real-time.',
     },
     {
         step: '02',
         title: 'Ajukan Sewa Online',
         description:
-            'Masuk sebagai penyewa, pilih tanggal sewa, dan lihat total estimasi biaya sebelum mengirim pengajuan.',
+            'Masuk sebagai penyewa, tentukan tanggal sewa, dan konfirmasi estimasi biaya otomatis sebelum mengirim.',
     },
     {
         step: '03',
         title: 'Verifikasi & Scan QR',
         description:
-            'Petugas gudang memindai QR Code tiap unit fisik saat serah terima sehingga nomor unit tercatat akurat.',
+            'Petugas memindai stiker QR tiap unit fisik saat serah terima sehingga identitas alat tercatat akurat.',
     },
     {
         step: '04',
         title: 'Pengembalian Cepat',
         description:
-            'Scan QR saat kembali untuk cek kondisi fisik dan ringkasan pembayaran/denda secara transparan.',
+            'Pindai QR saat alat kembali untuk pencatatan kondisi fisik, status pembayaran, dan denda transparan.',
     },
 ];
 </script>
@@ -238,27 +246,29 @@ const steps = [
     <Head title="Platform Penyewaan & Pelacakan Aset QR Code" />
 
     <div
-        class="flex min-h-svh flex-col bg-background text-foreground selection:bg-primary/15"
+        class="flex min-h-svh flex-col bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900"
     >
-        <!-- Sticky Public Navbar -->
+        <!-- Sticky Operational SaaS Navbar -->
         <header
-            class="sticky top-0 z-40 border-b bg-background/90 backdrop-blur supports-[backdrop-filter]:bg-background/75"
+            class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md"
         >
             <div
                 class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8"
             >
                 <Link :href="home()" class="flex items-center gap-2.5">
                     <div
-                        class="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs"
+                        class="flex size-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs"
                     >
                         <AppLogoIcon class="size-5 fill-current" />
                     </div>
                     <div class="leading-tight">
-                        <span class="block text-base font-bold tracking-tight">
+                        <span
+                            class="block text-base font-bold tracking-tight text-slate-900"
+                        >
                             SEWAALAT
                         </span>
                         <span
-                            class="hidden text-[11px] text-muted-foreground sm:block"
+                            class="hidden text-[11px] font-medium text-slate-500 sm:block"
                         >
                             QR Rental &amp; Asset Tracking
                         </span>
@@ -268,35 +278,42 @@ const steps = [
                 <!-- Desktop Navigation Links -->
                 <nav
                     aria-label="Navigasi utama"
-                    class="hidden items-center gap-6 text-sm font-medium text-muted-foreground md:flex"
+                    class="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex"
                 >
                     <a
                         href="#keunggulan"
-                        class="transition-colors hover:text-foreground"
+                        class="transition-colors hover:text-blue-600"
                     >
                         Keunggulan
                     </a>
                     <a
                         href="#katalog"
-                        class="transition-colors hover:text-foreground"
+                        class="transition-colors hover:text-blue-600"
                     >
                         Katalog Alat
                     </a>
                     <a
                         href="#cara-sewa"
-                        class="transition-colors hover:text-foreground"
+                        class="transition-colors hover:text-blue-600"
                     >
                         Cara Sewa
                     </a>
                 </nav>
 
-                <!-- Dynamic Auth Action Buttons -->
+                <!-- Dynamic Auth Buttons -->
                 <div class="hidden items-center gap-2.5 md:flex">
                     <template v-if="authUser">
-                        <Badge variant="secondary" class="text-xs">
+                        <Badge
+                            variant="outline"
+                            class="border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+                        >
                             {{ formatRoleLabel(authUser.role) }}
                         </Badge>
-                        <Button as-child size="sm">
+                        <Button
+                            as-child
+                            size="sm"
+                            class="bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                        >
                             <Link :href="dashboard()">
                                 <LayoutGrid class="size-4" />
                                 Ke Dashboard
@@ -304,13 +321,22 @@ const steps = [
                         </Button>
                     </template>
                     <template v-else>
-                        <Button as-child variant="ghost" size="sm">
+                        <Button
+                            as-child
+                            variant="ghost"
+                            size="sm"
+                            class="text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        >
                             <Link :href="login()">
                                 <LogIn class="size-4" />
                                 Masuk
                             </Link>
                         </Button>
-                        <Button as-child size="sm">
+                        <Button
+                            as-child
+                            size="sm"
+                            class="bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                        >
                             <Link :href="register()">
                                 <UserPlus class="size-4" />
                                 Daftar
@@ -324,7 +350,7 @@ const steps = [
                     type="button"
                     variant="ghost"
                     size="icon"
-                    class="md:hidden"
+                    class="text-slate-700 md:hidden"
                     aria-label="Buka menu navigasi"
                     @click="mobileMenuOpen = !mobileMenuOpen"
                 >
@@ -334,97 +360,129 @@ const steps = [
             </div>
 
             <!-- Mobile Dropdown Menu -->
-            <div
-                v-if="mobileMenuOpen"
-                class="border-t bg-background px-4 py-4 md:hidden"
+            <Transition
+                enter-active-class="transition duration-200 ease-out"
+                enter-from-class="-translate-y-2 opacity-0"
+                enter-to-class="translate-y-0 opacity-100"
+                leave-active-class="transition duration-150 ease-in"
+                leave-from-class="translate-y-0 opacity-100"
+                leave-to-class="-translate-y-2 opacity-0"
             >
-                <div class="flex flex-col gap-3 text-sm font-medium">
-                    <a
-                        href="#keunggulan"
-                        class="rounded-md px-2 py-1.5 hover:bg-muted"
-                        @click="mobileMenuOpen = false"
-                    >
-                        Keunggulan
-                    </a>
-                    <a
-                        href="#katalog"
-                        class="rounded-md px-2 py-1.5 hover:bg-muted"
-                        @click="mobileMenuOpen = false"
-                    >
-                        Katalog Alat
-                    </a>
-                    <a
-                        href="#cara-sewa"
-                        class="rounded-md px-2 py-1.5 hover:bg-muted"
-                        @click="mobileMenuOpen = false"
-                    >
-                        Cara Sewa
-                    </a>
-                    <div class="mt-2 flex flex-col gap-2 border-t pt-3">
-                        <Button v-if="authUser" as-child size="sm">
-                            <Link :href="dashboard()">
-                                <LayoutGrid class="size-4" />
-                                Ke Dashboard ({{
-                                    formatRoleLabel(authUser.role)
-                                }})
-                            </Link>
-                        </Button>
-                        <template v-else>
-                            <Button as-child variant="outline" size="sm">
-                                <Link :href="login()">
-                                    <LogIn class="size-4" />
-                                    Masuk
+                <div
+                    v-if="mobileMenuOpen"
+                    class="border-t border-slate-200 bg-white px-4 py-4 md:hidden"
+                >
+                    <div class="flex flex-col gap-2 text-sm font-medium">
+                        <a
+                            href="#keunggulan"
+                            class="rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100"
+                            @click="mobileMenuOpen = false"
+                        >
+                            Keunggulan
+                        </a>
+                        <a
+                            href="#katalog"
+                            class="rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100"
+                            @click="mobileMenuOpen = false"
+                        >
+                            Katalog Alat
+                        </a>
+                        <a
+                            href="#cara-sewa"
+                            class="rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100"
+                            @click="mobileMenuOpen = false"
+                        >
+                            Cara Sewa
+                        </a>
+                        <div
+                            class="mt-2 flex flex-col gap-2 border-t border-slate-200 pt-3"
+                        >
+                            <Button
+                                v-if="authUser"
+                                as-child
+                                size="sm"
+                                class="bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                            >
+                                <Link :href="dashboard()">
+                                    <LayoutGrid class="size-4" />
+                                    Ke Dashboard ({{
+                                        formatRoleLabel(authUser.role)
+                                    }})
                                 </Link>
                             </Button>
-                            <Button as-child size="sm">
-                                <Link :href="register()">
-                                    <UserPlus class="size-4" />
-                                    Daftar Akun Baru
-                                </Link>
-                            </Button>
-                        </template>
+                            <template v-else>
+                                <Button
+                                    as-child
+                                    variant="outline"
+                                    size="sm"
+                                    class="border-slate-300"
+                                >
+                                    <Link :href="login()">
+                                        <LogIn class="size-4" />
+                                        Masuk
+                                    </Link>
+                                </Button>
+                                <Button
+                                    as-child
+                                    size="sm"
+                                    class="bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                                >
+                                    <Link :href="register()">
+                                        <UserPlus class="size-4" />
+                                        Daftar Akun Baru
+                                    </Link>
+                                </Button>
+                            </template>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </Transition>
         </header>
 
         <main class="flex-1">
             <!-- Hero Section -->
             <section
-                class="relative overflow-hidden border-b bg-gradient-to-b from-primary/[0.06] via-background to-background"
+                class="border-b border-slate-200/80 bg-gradient-to-b from-blue-50/80 via-white to-slate-50"
             >
                 <div
                     class="mx-auto max-w-7xl px-4 py-14 sm:px-6 md:py-20 lg:px-8"
                 >
-                    <div class="mx-auto max-w-3xl text-center">
-                        <Badge
-                            variant="secondary"
-                            class="mb-5 inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium"
+                    <div class="animate-fade-up mx-auto max-w-3xl text-center">
+                        <div
+                            class="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700"
                         >
-                            <QrCode class="size-3.5 text-primary" />
-                            Equipment Rental &amp; QR Asset Tracking Platform
-                        </Badge>
+                            <QrCode class="size-3.5" />
+                            <span>
+                                Platform Rental Peralatan &amp; Pelacakan Aset
+                                QR Code
+                            </span>
+                        </div>
 
                         <h1
-                            class="text-3xl font-bold tracking-tight sm:text-5xl sm:leading-[1.12]"
+                            class="text-3xl font-bold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.12]"
                         >
-                            Sewa Peralatan Profesional, Terlacak Presisi dengan
-                            <span class="text-primary">QR Code</span>
+                            Manajemen Sewa Alat &amp; Aset Fisik Terlacak
+                            Presisi dengan
+                            <span class="text-blue-600">QR Code</span>
                         </h1>
 
                         <p
-                            class="mx-auto mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg"
+                            class="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg"
                         >
-                            Dari kamera produksi, sound system, perkakas
-                            konstruksi, hingga perlengkapan outdoor &amp; IT —
-                            cek stok fisik secara real-time, transparansi tarif
-                            harian, dan serah terima cepat berbasis scan QR.
+                            Kelola penyewaan kamera, sound system, perkakas
+                            konstruksi, perlengkapan outdoor, hingga perangkat
+                            IT — lengkap dengan stok unit real-time, tarif
+                            harian transparan, dan audit gudang instan.
                         </p>
 
                         <div
                             class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
                         >
-                            <Button as-child size="lg" class="w-full sm:w-auto">
+                            <Button
+                                as-child
+                                size="lg"
+                                class="w-full bg-blue-600 text-white shadow-sm hover:bg-blue-700 sm:w-auto"
+                            >
                                 <a href="#katalog">
                                     Jelajahi Katalog Alat
                                     <ArrowRight class="size-4" />
@@ -434,7 +492,7 @@ const steps = [
                                 as-child
                                 variant="outline"
                                 size="lg"
-                                class="w-full sm:w-auto"
+                                class="w-full border-slate-300 bg-white text-slate-800 hover:bg-slate-100 sm:w-auto"
                             >
                                 <Link
                                     :href="
@@ -453,51 +511,59 @@ const steps = [
                         </div>
                     </div>
 
-                    <!-- Real-Time DB Metrics Strip -->
+                    <!-- Real-Time Operational Metrics Strip -->
                     <div
                         class="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"
                     >
                         <div
-                            class="rounded-xl border bg-card p-4 text-center shadow-xs"
+                            class="animate-fade-up rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                            style="animation-delay: 40ms"
                         >
-                            <p class="text-2xl font-bold sm:text-3xl">
+                            <p
+                                class="text-2xl font-bold text-slate-900 tabular-nums sm:text-3xl"
+                            >
                                 {{ stats.totalJenisAlat }}
                             </p>
-                            <p class="mt-1 text-xs text-muted-foreground">
+                            <p class="mt-1 text-xs font-medium text-slate-500">
                                 Jenis Peralatan
                             </p>
                         </div>
                         <div
-                            class="rounded-xl border bg-card p-4 text-center shadow-xs"
+                            class="animate-fade-up rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                            style="animation-delay: 80ms"
                         >
                             <p
-                                class="text-2xl font-bold text-emerald-600 sm:text-3xl dark:text-emerald-400"
+                                class="text-2xl font-bold text-emerald-600 tabular-nums sm:text-3xl"
                             >
                                 {{ stats.totalUnitTersedia }}
                             </p>
-                            <p class="mt-1 text-xs text-muted-foreground">
+                            <p class="mt-1 text-xs font-medium text-slate-500">
                                 Unit Fisik Tersedia
                             </p>
                         </div>
                         <div
-                            class="rounded-xl border bg-card p-4 text-center shadow-xs"
+                            class="animate-fade-up rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                            style="animation-delay: 120ms"
                         >
-                            <p class="text-2xl font-bold sm:text-3xl">
+                            <p
+                                class="text-2xl font-bold text-slate-900 tabular-nums sm:text-3xl"
+                            >
                                 {{ stats.totalKategori }}
                             </p>
-                            <p class="mt-1 text-xs text-muted-foreground">
+                            <p class="mt-1 text-xs font-medium text-slate-500">
                                 Kategori Aktif
                             </p>
                         </div>
                         <div
-                            class="rounded-xl border bg-card p-4 text-center shadow-xs"
+                            class="animate-fade-up rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md"
+                            style="animation-delay: 160ms"
                         >
                             <p
-                                class="text-2xl font-bold text-primary sm:text-3xl"
+                                class="text-2xl font-bold text-sky-600 tabular-nums sm:text-3xl"
                             >
                                 3 Lapis
                             </p>
-                            <p class="mt-1 text-xs text-muted-foreground">
+                            <p class="mt-1 text-xs font-medium text-slate-500">
                                 Identitas Aset QR
                             </p>
                         </div>
@@ -508,21 +574,24 @@ const steps = [
             <!-- Section Keunggulan -->
             <section
                 id="keunggulan"
-                class="scroll-mt-16 border-b bg-muted/20 py-14 md:py-16"
+                class="scroll-mt-16 border-b border-slate-200 bg-white py-14 md:py-16"
             >
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <div class="mx-auto max-w-2xl text-center">
-                        <Badge variant="outline" class="mb-2">
-                            Keunggulan Platform
-                        </Badge>
-                        <h2
-                            class="text-2xl font-bold tracking-tight sm:text-3xl"
+                        <p
+                            class="text-xs font-semibold tracking-wider text-blue-600 uppercase"
                         >
-                            Dirancang untuk Operasional Rental Modern
+                            Keunggulan Operasional
+                        </p>
+                        <h2
+                            class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
+                        >
+                            Kontrol Penuh dari Katalog hingga Audit Gudang
                         </h2>
-                        <p class="mt-2 text-sm text-muted-foreground">
-                            Menghilangkan pencatatan manual dan sengketa kondisi
-                            alat dengan alur digital end-to-end.
+                        <p class="mt-2 text-sm text-slate-600">
+                            Setiap unit fisik tercatat rapi tanpa spreadsheet
+                            manual, meminimalkan salah catat dan sengketa
+                            pengembalian.
                         </p>
                     </div>
 
@@ -530,21 +599,35 @@ const steps = [
                         <Card
                             v-for="feat in features"
                             :key="feat.title"
-                            class="border-border/80"
+                            class="rounded-xl border-slate-200 bg-white shadow-xs"
                         >
                             <CardHeader class="pb-3">
                                 <div
-                                    class="mb-3 flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                                    class="mb-3 flex items-center justify-between"
                                 >
-                                    <component :is="feat.icon" class="size-5" />
+                                    <div
+                                        class="flex size-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600"
+                                    >
+                                        <component
+                                            :is="feat.icon"
+                                            class="size-5"
+                                        />
+                                    </div>
+                                    <span
+                                        class="font-mono text-xs font-semibold tracking-wider text-slate-400"
+                                    >
+                                        {{ feat.number }}
+                                    </span>
                                 </div>
-                                <CardTitle class="text-base">
+                                <CardTitle
+                                    class="text-base font-semibold text-slate-900"
+                                >
                                     {{ feat.title }}
                                 </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <p
-                                    class="text-xs leading-relaxed text-muted-foreground"
+                                    class="text-xs leading-relaxed text-slate-600"
                                 >
                                     {{ feat.description }}
                                 </p>
@@ -555,54 +638,59 @@ const steps = [
             </section>
 
             <!-- Section Katalog Alat Publik Interaktif -->
-            <section id="katalog" class="scroll-mt-16 py-14 md:py-16">
+            <section
+                id="katalog"
+                class="scroll-mt-16 bg-slate-50 py-14 md:py-16"
+            >
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <div
                         class="flex flex-col justify-between gap-4 md:flex-row md:items-end"
                     >
                         <div>
-                            <Badge variant="outline" class="mb-2">
+                            <p
+                                class="text-xs font-semibold tracking-wider text-blue-600 uppercase"
+                            >
                                 Katalog Real-Time
-                            </Badge>
+                            </p>
                             <h2
-                                class="text-2xl font-bold tracking-tight sm:text-3xl"
+                                class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
                             >
                                 Katalog Peralatan SewaAlat
                             </h2>
-                            <p class="mt-1 text-sm text-muted-foreground">
+                            <p class="mt-1 text-sm text-slate-600">
                                 Cari peralatan atau saring berdasarkan kategori
-                                warna. Data stok terhubung langsung ke gudang.
+                                warna. Stok langsung tersinkron dari unit fisik.
                             </p>
                         </div>
 
-                        <!-- Debounced Search Box -->
+                        <!-- Debounced Search Input -->
                         <div class="relative w-full md:w-80">
                             <Search
-                                class="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
+                                class="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400"
                             />
                             <Input
                                 v-model="search"
                                 type="search"
                                 placeholder="Cari nama alat, merk, atau kode..."
-                                class="pl-9"
+                                class="border-slate-200 bg-white pl-9 shadow-xs focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                             />
                         </div>
                     </div>
 
-                    <!-- Dynamic Category Color Chips -->
+                    <!-- Category Color Chips -->
                     <div class="mt-6 flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+                            class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                             :class="
                                 selectedKategoriId === ''
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                    : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+                                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100'
                             "
                             @click="selectKategori('')"
                         >
                             <span>Semua Kategori</span>
-                            <span class="opacity-75">
+                            <span class="tabular-nums opacity-80">
                                 ({{ stats.totalJenisAlat }})
                             </span>
                         </button>
@@ -611,23 +699,25 @@ const steps = [
                             v-for="kat in kategoris"
                             :key="kat.id_kategori"
                             type="button"
-                            class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
+                            class="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-all duration-150 active:scale-[0.98]"
                             :class="
                                 selectedKategoriId === String(kat.id_kategori)
-                                    ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                    : 'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+                                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100'
                             "
                             @click="selectKategori(String(kat.id_kategori))"
                         >
                             <span
-                                class="size-2.5 shrink-0 rounded-full ring-1 ring-black/10"
+                                class="size-2.5 shrink-0 rounded-full ring-1 ring-black/15"
                                 :style="{ backgroundColor: kat.kode_warna }"
                             />
-                            <span class="font-mono font-semibold">
+                            <span
+                                class="font-mono font-semibold tracking-wider"
+                            >
                                 {{ kat.kode_kategori }}
                             </span>
                             <span>{{ kat.nama_kategori }}</span>
-                            <span class="opacity-70">
+                            <span class="tabular-nums opacity-75">
                                 ({{ kat.barang_count }})
                             </span>
                         </button>
@@ -637,7 +727,7 @@ const steps = [
                             type="button"
                             variant="ghost"
                             size="sm"
-                            class="h-8 text-xs"
+                            class="h-8 text-xs text-slate-600 hover:text-slate-900"
                             @click="resetCatalogFilters"
                         >
                             Reset Filter
@@ -645,168 +735,77 @@ const steps = [
                     </div>
 
                     <!-- Equipment Card Grid -->
-                    <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        <Card
-                            v-for="item in barangs.data"
+                    <div
+                        class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4"
+                    >
+                        <BarangCard
+                            v-for="(item, idx) in barangs.data"
                             :key="item.id_barang"
-                            class="flex flex-col justify-between overflow-hidden transition-shadow hover:shadow-md"
+                            :nama-barang="item.nama_barang"
+                            :merk-model="item.merk_model"
+                            :deskripsi="item.deskripsi"
+                            :foto-url="item.foto_url"
+                            :tarif-sewa-harian="item.tarif_sewa_harian"
+                            :denda-per-hari="item.denda_per_hari"
+                            :stok-tersedia="item.stok_tersedia"
+                            :kategori="item.kategori"
+                            :stagger-index="idx"
                         >
-                            <div>
-                                <!-- Dynamic Category Color Accent Bar -->
-                                <div
-                                    class="h-1.5 w-full"
-                                    :style="{
-                                        backgroundColor:
-                                            item.kategori?.kode_warna ??
-                                            '#2563EB',
-                                    }"
-                                />
-                                <CardHeader class="pb-3">
-                                    <div
-                                        class="mb-2 flex flex-wrap items-center justify-between gap-2"
+                            <template #actions>
+                                <div class="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        class="min-h-[42px] shrink-0 rounded-xl border-slate-300 px-3 text-slate-700 hover:bg-slate-100"
+                                        title="Lihat detail alat"
+                                        @click="detailBarang = item"
                                     >
-                                        <Badge
-                                            v-if="item.kategori"
-                                            variant="secondary"
-                                            class="gap-1.5 font-mono text-[11px]"
+                                        <Eye class="size-4" />
+                                        <span class="sr-only sm:not-sr-only"
+                                            >Detail</span
                                         >
-                                            <span
-                                                class="size-2 rounded-full"
-                                                :style="{
-                                                    backgroundColor:
-                                                        item.kategori
-                                                            .kode_warna,
-                                                }"
-                                            />
-                                            {{ item.kategori.kode_kategori }} ·
-                                            {{ item.kategori.nama_kategori }}
-                                        </Badge>
+                                    </Button>
 
-                                        <Badge
-                                            :variant="
-                                                item.stok_tersedia > 0
-                                                    ? 'secondary'
-                                                    : 'destructive'
-                                            "
-                                            :class="
-                                                item.stok_tersedia > 0
-                                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                                    : ''
+                                    <Button
+                                        v-if="item.stok_tersedia > 0"
+                                        as-child
+                                        class="min-h-[42px] flex-1 rounded-xl bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                                    >
+                                        <Link
+                                            :href="
+                                                rentActionHref(item.id_barang)
                                             "
                                         >
-                                            {{
-                                                item.stok_tersedia > 0
-                                                    ? `Tersedia ${item.stok_tersedia} unit`
-                                                    : 'Stok Habis'
-                                            }}
-                                        </Badge>
-                                    </div>
-
-                                    <CardTitle class="text-base leading-snug">
-                                        {{ item.nama_barang }}
-                                    </CardTitle>
-                                    <CardDescription class="text-xs">
-                                        {{
-                                            item.merk_model ??
-                                            labelPelabelan(item.tipe_pelabelan)
-                                        }}
-                                    </CardDescription>
-                                </CardHeader>
-
-                                <CardContent class="space-y-3 pb-3">
-                                    <p
-                                        v-if="item.deskripsi"
-                                        class="line-clamp-2 text-xs text-muted-foreground"
+                                            Ajukan Sewa
+                                            <ArrowRight class="size-3.5" />
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        v-else
+                                        class="min-h-[42px] flex-1 cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 text-slate-400"
+                                        disabled
                                     >
-                                        {{ item.deskripsi }}
-                                    </p>
-
-                                    <div
-                                        class="rounded-lg border bg-muted/30 p-3"
-                                    >
-                                        <div
-                                            class="flex items-baseline justify-between gap-2"
-                                        >
-                                            <span
-                                                class="text-xs text-muted-foreground"
-                                            >
-                                                Tarif Sewa
-                                            </span>
-                                            <span class="text-base font-bold">
-                                                {{
-                                                    Number(
-                                                        item.tarif_sewa_harian,
-                                                    ) === 0
-                                                        ? 'Gratis (Internal)'
-                                                        : `${formatRupiah(item.tarif_sewa_harian)}/hari`
-                                                }}
-                                            </span>
-                                        </div>
-                                        <div
-                                            class="mt-1 flex items-baseline justify-between gap-2 text-xs text-muted-foreground"
-                                        >
-                                            <span>Denda terlambat</span>
-                                            <span>
-                                                {{
-                                                    formatRupiah(
-                                                        item.denda_per_hari,
-                                                    )
-                                                }}/hari
-                                            </span>
-                                        </div>
-                                    </div>
-                                </CardContent>
-                            </div>
-
-                            <CardFooter class="gap-2 pt-2">
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    class="shrink-0"
-                                    @click="detailBarang = item"
-                                >
-                                    <Eye class="size-4" />
-                                    Detail
-                                </Button>
-
-                                <Button
-                                    v-if="item.stok_tersedia > 0"
-                                    as-child
-                                    size="sm"
-                                    class="flex-1"
-                                >
-                                    <Link
-                                        :href="rentActionHref(item.id_barang)"
-                                    >
-                                        Ajukan Sewa
-                                        <ArrowRight class="size-3.5" />
-                                    </Link>
-                                </Button>
-                                <Button
-                                    v-else
-                                    size="sm"
-                                    variant="secondary"
-                                    class="flex-1"
-                                    disabled
-                                >
-                                    Stok Habis
-                                </Button>
-                            </CardFooter>
-                        </Card>
+                                        Stok Habis
+                                    </Button>
+                                </div>
+                            </template>
+                        </BarangCard>
                     </div>
 
                     <!-- Empty State -->
-                    <Card v-if="barangs.data.length === 0" class="mt-6">
+                    <Card
+                        v-if="barangs.data.length === 0"
+                        class="mt-6 rounded-xl border-slate-200 bg-white"
+                    >
                         <CardContent
                             class="flex flex-col items-center justify-center gap-3 py-12 text-center"
                         >
-                            <Search class="size-9 text-muted-foreground/60" />
+                            <Search class="size-9 text-slate-400" />
                             <div>
-                                <p class="font-semibold">
+                                <p class="font-semibold text-slate-900">
                                     Peralatan tidak ditemukan
                                 </p>
-                                <p class="text-xs text-muted-foreground">
+                                <p class="text-xs text-slate-500">
                                     Coba ubah kata kunci pencarian atau pilih
                                     kategori lain.
                                 </p>
@@ -814,6 +813,7 @@ const steps = [
                             <Button
                                 variant="outline"
                                 size="sm"
+                                class="border-slate-300"
                                 @click="resetCatalogFilters"
                             >
                                 Tampilkan Semua Peralatan
@@ -832,24 +832,26 @@ const steps = [
                 </div>
             </section>
 
-            <!-- Section Cara Kerja -->
+            <!-- Section Cara Sewa -->
             <section
                 id="cara-sewa"
-                class="scroll-mt-16 border-t bg-muted/20 py-14 md:py-16"
+                class="scroll-mt-16 border-t border-slate-200 bg-white py-14 md:py-16"
             >
                 <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
                     <div class="mx-auto max-w-2xl text-center">
-                        <Badge variant="outline" class="mb-2">
+                        <p
+                            class="text-xs font-semibold tracking-wider text-blue-600 uppercase"
+                        >
                             Alur Transaksi
-                        </Badge>
+                        </p>
                         <h2
-                            class="text-2xl font-bold tracking-tight sm:text-3xl"
+                            class="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl"
                         >
                             Cara Menyewa di SewaAlat
                         </h2>
-                        <p class="mt-2 text-sm text-muted-foreground">
-                            Proses peminjaman cepat, terverifikasi QR Code, dan
-                            terdokumentasi rapi.
+                        <p class="mt-2 text-sm text-slate-600">
+                            Empat langkah terstruktur dari pemesanan katalog
+                            hingga pengembalian berbasis QR Code.
                         </p>
                     </div>
 
@@ -857,18 +859,20 @@ const steps = [
                         <div
                             v-for="item in steps"
                             :key="item.step"
-                            class="rounded-xl border bg-card p-5 shadow-xs"
+                            class="rounded-xl border border-slate-200 bg-slate-50/70 p-5"
                         >
                             <span
-                                class="inline-flex size-9 items-center justify-center rounded-lg bg-primary/10 font-mono text-sm font-bold text-primary"
+                                class="inline-flex size-9 items-center justify-center rounded-lg bg-blue-600 font-mono text-xs font-bold tracking-wider text-white"
                             >
                                 {{ item.step }}
                             </span>
-                            <h3 class="mt-4 text-base font-semibold">
+                            <h3
+                                class="mt-4 text-base font-semibold text-slate-900"
+                            >
                                 {{ item.title }}
                             </h3>
                             <p
-                                class="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                                class="mt-1.5 text-xs leading-relaxed text-slate-600"
                             >
                                 {{ item.description }}
                             </p>
@@ -877,20 +881,24 @@ const steps = [
 
                     <!-- Bottom CTA Banner -->
                     <div
-                        class="mt-12 flex flex-col items-center justify-between gap-4 rounded-2xl border bg-card p-6 text-center shadow-xs sm:flex-row sm:p-8 sm:text-left"
+                        class="mt-12 flex flex-col items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-900 p-6 text-center text-white sm:flex-row sm:p-8 sm:text-left"
                     >
                         <div class="space-y-1">
                             <h3 class="text-lg font-bold sm:text-xl">
-                                Siap mencoba seluruh alur Admin, Petugas &amp;
+                                Siap menguji seluruh alur Admin, Petugas &amp;
                                 Penyewa?
                             </h3>
-                            <p class="text-sm text-muted-foreground">
-                                Masuk menggunakan akun demo 1-klik di halaman
-                                login untuk mengeksplorasi QR Scanner, Cetak
-                                Stiker PDF, dan Stock Opname.
+                            <p class="text-sm text-slate-300">
+                                Gunakan tombol akses demo 1-klik di halaman
+                                login untuk mencoba QR Scanner, Cetak Stiker
+                                PDF, dan Stock Opname.
                             </p>
                         </div>
-                        <Button as-child size="lg" class="shrink-0">
+                        <Button
+                            as-child
+                            size="lg"
+                            class="shrink-0 bg-blue-600 text-white shadow-sm hover:bg-blue-500"
+                        >
                             <Link :href="authUser ? dashboard() : login()">
                                 {{
                                     authUser
@@ -906,32 +914,30 @@ const steps = [
         </main>
 
         <!-- Clean Commercial Footer -->
-        <footer class="border-t bg-background py-8">
+        <footer class="border-t border-slate-200 bg-white py-8">
             <div
-                class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-muted-foreground sm:flex-row sm:px-6 lg:px-8"
+                class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8"
             >
                 <div class="flex items-center gap-2">
                     <div
-                        class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground"
+                        class="flex size-7 items-center justify-center rounded-md bg-blue-600 text-white"
                     >
                         <AppLogoIcon class="size-4 fill-current" />
                     </div>
-                    <span class="font-semibold text-foreground">SEWAALAT</span>
+                    <span class="font-bold text-slate-900">SEWAALAT</span>
                     <span>— Platform Manajemen Penyewaan &amp; Aset QR</span>
                 </div>
-                <div class="flex flex-wrap items-center gap-4">
-                    <a href="#keunggulan" class="hover:text-foreground">
+                <div class="flex flex-wrap items-center gap-5">
+                    <a href="#keunggulan" class="hover:text-blue-600">
                         Keunggulan
                     </a>
-                    <a href="#katalog" class="hover:text-foreground">
-                        Katalog
-                    </a>
-                    <a href="#cara-sewa" class="hover:text-foreground">
+                    <a href="#katalog" class="hover:text-blue-600"> Katalog </a>
+                    <a href="#cara-sewa" class="hover:text-blue-600">
                         Cara Sewa
                     </a>
                     <Link
                         :href="authUser ? dashboard() : login()"
-                        class="font-medium text-foreground hover:underline"
+                        class="font-semibold text-blue-600 hover:underline"
                     >
                         {{ authUser ? 'Dashboard' : 'Masuk' }}
                     </Link>
@@ -944,44 +950,31 @@ const steps = [
             :open="detailBarang !== null"
             @update:open="(open) => !open && (detailBarang = null)"
         >
-            <DialogContent v-if="detailBarang" class="sm:max-w-lg">
+            <DialogContent
+                v-if="detailBarang"
+                class="rounded-xl border-slate-200 bg-white sm:max-w-lg"
+            >
                 <DialogHeader>
                     <div class="mb-2 flex flex-wrap items-center gap-2">
-                        <Badge
+                        <AssetCodeTag
                             v-if="detailBarang.kategori"
-                            variant="secondary"
-                            class="gap-1.5 font-mono text-xs"
-                        >
-                            <span
-                                class="size-2 rounded-full"
-                                :style="{
-                                    backgroundColor:
-                                        detailBarang.kategori.kode_warna,
-                                }"
-                            />
-                            {{ detailBarang.kategori.kode_kategori }} ·
-                            {{ detailBarang.kategori.nama_kategori }}
-                        </Badge>
-                        <Badge
-                            :variant="
+                            :code="detailBarang.kategori.kode_kategori"
+                            :color-hex="detailBarang.kategori.kode_warna"
+                        />
+                        <StatusBadge
+                            :status="
                                 detailBarang.stok_tersedia > 0
-                                    ? 'secondary'
-                                    : 'destructive'
+                                    ? 'tersedia'
+                                    : 'habis'
                             "
-                            :class="
-                                detailBarang.stok_tersedia > 0
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    : ''
-                            "
-                        >
-                            {{
+                            :label="
                                 detailBarang.stok_tersedia > 0
                                     ? `Tersedia ${detailBarang.stok_tersedia} dari ${detailBarang.stok_total} unit`
                                     : 'Stok Habis'
-                            }}
-                        </Badge>
+                            "
+                        />
                     </div>
-                    <DialogTitle class="text-xl">
+                    <DialogTitle class="text-xl text-slate-900">
                         {{ detailBarang.nama_barang }}
                     </DialogTitle>
                     <DialogDescription v-if="detailBarang.merk_model">
@@ -990,45 +983,60 @@ const steps = [
                 </DialogHeader>
 
                 <div class="space-y-4 text-sm">
+                    <div
+                        v-if="detailBarang.foto_url && !detailImageError"
+                        class="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+                    >
+                        <img
+                            :src="detailBarang.foto_url"
+                            :alt="detailBarang.nama_barang"
+                            class="aspect-[16/10] w-full object-cover"
+                            @error="detailImageError = true"
+                        />
+                        <div
+                            class="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/20 via-transparent to-slate-950/25"
+                        />
+                    </div>
+
                     <p
                         v-if="detailBarang.deskripsi"
-                        class="leading-relaxed text-muted-foreground"
+                        class="leading-relaxed text-slate-600"
                     >
                         {{ detailBarang.deskripsi }}
                     </p>
 
                     <div
-                        class="grid grid-cols-2 gap-3 rounded-xl border bg-muted/30 p-4"
+                        class="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
                     >
                         <div>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="text-xs font-medium text-slate-500">
                                 Tarif Sewa Harian
                             </p>
-                            <p class="mt-0.5 text-base font-bold">
-                                {{
-                                    Number(detailBarang.tarif_sewa_harian) === 0
-                                        ? 'Gratis (Internal)'
-                                        : `${formatRupiah(detailBarang.tarif_sewa_harian)} / hari`
-                                }}
-                            </p>
+                            <CurrencyText
+                                :amount="detailBarang.tarif_sewa_harian"
+                                suffix=" / hari"
+                                free-label="Gratis (Internal)"
+                                class="mt-0.5 block text-base font-bold text-slate-900"
+                            />
                         </div>
                         <div>
-                            <p class="text-xs text-muted-foreground">
+                            <p class="text-xs font-medium text-slate-500">
                                 Denda Keterlambatan
                             </p>
-                            <p class="mt-0.5 text-base font-semibold">
-                                {{ formatRupiah(detailBarang.denda_per_hari) }}
-                                / hari
-                            </p>
+                            <CurrencyText
+                                :amount="detailBarang.denda_per_hari"
+                                suffix=" / hari"
+                                class="mt-0.5 block text-base font-semibold text-slate-800"
+                            />
                         </div>
                     </div>
 
-                    <div class="space-y-2 text-xs text-muted-foreground">
+                    <div class="space-y-2 text-xs text-slate-600">
                         <div class="flex items-center gap-2">
-                            <Tag class="size-4 shrink-0" />
+                            <Tag class="size-4 shrink-0 text-sky-600" />
                             <span>
                                 Sistem Pelabelan:
-                                <strong class="text-foreground">{{
+                                <strong class="text-slate-900">{{
                                     labelPelabelan(detailBarang.tipe_pelabelan)
                                 }}</strong>
                             </span>
@@ -1037,16 +1045,20 @@ const steps = [
                             v-if="detailBarang.barcode_pabrik"
                             class="flex items-center gap-2"
                         >
-                            <Barcode class="size-4 shrink-0" />
+                            <Barcode class="size-4 shrink-0 text-sky-600" />
                             <span>
                                 Barcode Pabrik (EAN/UPC):
-                                <strong class="font-mono text-foreground">{{
-                                    detailBarang.barcode_pabrik
-                                }}</strong>
+                                <strong
+                                    class="font-mono tracking-wider text-slate-900"
+                                >
+                                    {{ detailBarang.barcode_pabrik }}
+                                </strong>
                             </span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <ShieldCheck class="size-4 shrink-0" />
+                            <ShieldCheck
+                                class="size-4 shrink-0 text-emerald-600"
+                            />
                             <span>
                                 Kondisi unit diverifikasi QR saat serah terima
                                 &amp; pengembalian.
@@ -1059,11 +1071,16 @@ const steps = [
                     <Button
                         type="button"
                         variant="outline"
+                        class="border-slate-300"
                         @click="detailBarang = null"
                     >
                         Tutup
                     </Button>
-                    <Button v-if="detailBarang.stok_tersedia > 0" as-child>
+                    <Button
+                        v-if="detailBarang.stok_tersedia > 0"
+                        as-child
+                        class="bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                    >
                         <Link :href="rentActionHref(detailBarang.id_barang)">
                             <PackageCheck class="size-4" />
                             {{

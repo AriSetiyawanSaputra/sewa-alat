@@ -4,18 +4,13 @@ import { Calendar, MapPin, PackageCheck, User as UserIcon } from '@lucide/vue';
 import { ref } from 'vue';
 import { toast } from 'vue-sonner';
 import QrScanner from '@/components/QrScanner.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { unitLookup } from '@/routes/petugas';
 import { show as pengembalianShow } from '@/routes/petugas/pengembalian';
-import { formatRupiah, formatTanggal } from '@/utils/format';
+import { formatTanggal } from '@/utils/format';
 
 type LookupResponse = {
     found: boolean;
@@ -63,6 +58,8 @@ defineOptions({
 const scannerRef = ref<InstanceType<typeof QrScanner> | null>(null);
 const loading = ref(false);
 const result = ref<LookupResponse | null>(null);
+const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
+const scanFeedbackMessage = ref<string | null>(null);
 
 async function handleScan(kodeAset: string): Promise<void> {
     if (loading.value) {
@@ -78,19 +75,27 @@ async function handleScan(kodeAset: string): Promise<void> {
         const data = (await response.json()) as LookupResponse;
 
         if (!response.ok || !data.found || !data.unit) {
+            const msg =
+                data.message ?? `Kode aset ${kodeAset} tidak ditemukan.`;
             scannerRef.value?.playErrorFeedback();
             result.value = null;
-            toast.error(
-                data.message ?? `Kode aset ${kodeAset} tidak ditemukan.`,
-            );
+            scanFeedbackStatus.value = 'error';
+            scanFeedbackMessage.value = msg;
+            toast.error(msg);
             return;
         }
 
         result.value = data;
-        toast.success(`Detail unit ${data.unit.kode_aset} dimuat.`);
+        const okMsg = `Detail unit ${data.unit.kode_aset} berhasil dimuat.`;
+        scanFeedbackStatus.value = 'success';
+        scanFeedbackMessage.value = okMsg;
+        toast.success(okMsg);
     } catch {
+        const msg = 'Gagal menghubungi server lookup unit.';
         scannerRef.value?.playErrorFeedback();
-        toast.error('Gagal menghubungi server lookup unit.');
+        scanFeedbackStatus.value = 'error';
+        scanFeedbackMessage.value = msg;
+        toast.error(msg);
     } finally {
         loading.value = false;
     }
@@ -101,30 +106,35 @@ async function handleScan(kodeAset: string): Promise<void> {
     <Head title="Quick Scan QR" />
 
     <div class="flex flex-col gap-4">
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-base">
+        <section
+            class="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <div>
+                <h1 class="text-base font-bold text-slate-900">
                     Cek Detail Unit Fisik Instan
-                </CardTitle>
-                <CardDescription class="text-xs">
+                </h1>
+                <p class="mt-0.5 text-xs text-slate-500">
                     Pindai QR Code pada stiker alat atau ketik kode aset manual
-                    untuk melihat status, lokasi rak, dan informasi penyewa
-                    aktif.
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="p-4 pt-2">
-                <QrScanner
-                    ref="scannerRef"
-                    manual-placeholder="Ketik kode aset (mis. CAM-0001)"
-                    manual-button-label="Cek"
-                    :disabled="loading"
-                    @scan="handleScan"
-                />
-            </CardContent>
-        </Card>
+                    untuk melihat status, lokasi rak, dan transaksi aktif.
+                </p>
+            </div>
+
+            <QrScanner
+                ref="scannerRef"
+                manual-placeholder="Ketik kode aset (mis. CAM-0001)"
+                manual-button-label="Cek"
+                :disabled="loading"
+                :feedback-status="scanFeedbackStatus"
+                :feedback-message="scanFeedbackMessage"
+                @scan="handleScan"
+            />
+        </section>
 
         <!-- Lookup Result Card -->
-        <Card v-if="result?.unit" class="overflow-hidden">
+        <section
+            v-if="result?.unit"
+            class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+        >
             <div
                 class="h-2 w-full"
                 :style="{
@@ -132,54 +142,62 @@ async function handleScan(kodeAset: string): Promise<void> {
                         result.unit.barang?.kategori?.kode_warna ?? '#2563EB',
                 }"
             />
-            <CardHeader class="p-4 pb-2">
+            <div class="space-y-4 p-4">
                 <div class="flex items-start justify-between gap-2">
-                    <div>
-                        <p class="font-mono text-lg font-bold">
-                            {{ result.unit.kode_aset }}
-                        </p>
-                        <CardTitle class="text-base">
+                    <div class="min-w-0 space-y-1">
+                        <AssetCodeTag
+                            :code="result.unit.kode_aset"
+                            :color-hex="
+                                result.unit.barang?.kategori?.kode_warna
+                            "
+                        />
+                        <h2 class="text-base font-bold text-slate-900">
                             {{ result.unit.barang?.nama_barang ?? '-' }}
-                        </CardTitle>
-                        <CardDescription class="text-xs">
-                            {{ result.unit.barang?.merk_model ?? '-' }} · SN:
-                            {{ result.unit.nomor_seri ?? '-' }}
-                        </CardDescription>
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            {{ result.unit.barang?.merk_model ?? '-' }} ·
+                            <span class="font-mono tracking-wider">
+                                SN: {{ result.unit.nomor_seri ?? '-' }}
+                            </span>
+                        </p>
                     </div>
-                    <Badge variant="secondary" class="capitalize">
-                        {{ result.unit.status_unit }}
-                    </Badge>
+                    <StatusBadge :status="result.unit.status_unit" />
                 </div>
-            </CardHeader>
-            <CardContent class="space-y-3 p-4 pt-2 text-xs">
-                <div class="grid grid-cols-2 gap-2 rounded-lg border p-3">
+
+                <div
+                    class="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
+                >
                     <div>
-                        <p class="text-muted-foreground">Lokasi Gudang</p>
-                        <p class="flex items-center gap-1 font-medium">
-                            <MapPin class="size-3.5" />
+                        <p class="text-slate-500">Lokasi Gudang</p>
+                        <p
+                            class="mt-0.5 flex items-center gap-1 font-semibold text-slate-900"
+                        >
+                            <MapPin class="size-3.5 text-blue-600" />
                             {{ result.unit.lokasi_gudang }}
                         </p>
                     </div>
                     <div>
-                        <p class="text-muted-foreground">Kode Rak</p>
-                        <p class="font-mono font-medium">
+                        <p class="text-slate-500">Kode Rak</p>
+                        <p
+                            class="mt-0.5 font-mono font-semibold tracking-wider text-slate-900"
+                        >
                             {{ result.unit.kode_rak ?? '-' }}
                         </p>
                     </div>
                     <div>
-                        <p class="text-muted-foreground">Kondisi Fisik</p>
-                        <p class="font-medium capitalize">
-                            {{ result.unit.kondisi_fisik }}
-                        </p>
+                        <p class="text-slate-500">Kondisi Fisik</p>
+                        <div class="mt-1">
+                            <StatusBadge :status="result.unit.kondisi_fisik" />
+                        </div>
                     </div>
                     <div>
-                        <p class="text-muted-foreground">Tarif Harian</p>
-                        <p class="font-medium">
-                            {{
-                                formatRupiah(
-                                    result.unit.barang?.tarif_sewa_harian,
-                                )
-                            }}
+                        <p class="text-slate-500">Tarif Harian</p>
+                        <p class="mt-1 font-bold text-slate-900">
+                            <CurrencyText
+                                :amount="result.unit.barang?.tarif_sewa_harian"
+                                suffix="/hari"
+                                free-label="Gratis"
+                            />
                         </p>
                     </div>
                 </div>
@@ -187,32 +205,37 @@ async function handleScan(kodeAset: string): Promise<void> {
                 <!-- Active Rental Context -->
                 <div
                     v-if="result.active_penyewaan"
-                    class="space-y-2 rounded-xl border border-blue-500/30 bg-blue-500/5 p-3"
+                    class="space-y-3 rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs"
                 >
-                    <div class="flex items-center justify-between">
-                        <span class="font-mono font-bold">
-                            {{ result.active_penyewaan.kode_transaksi }}
-                        </span>
-                        <Badge variant="secondary" class="text-[10px]">
-                            Sedang Disewa
-                        </Badge>
+                    <div class="flex items-center justify-between gap-2">
+                        <AssetCodeTag
+                            :code="result.active_penyewaan.kode_transaksi"
+                        />
+                        <StatusBadge status="disewa" label="Sedang Disewa" />
                     </div>
-                    <p class="flex items-center gap-1.5">
-                        <UserIcon class="size-3.5 text-muted-foreground" />
-                        <span>{{
-                            result.active_penyewaan.penyewa?.name ?? '-'
-                        }}</span>
-                    </p>
-                    <p class="flex items-center gap-1.5 text-muted-foreground">
-                        <Calendar class="size-3.5" />
-                        Tenggat:
-                        {{
-                            formatTanggal(
-                                result.active_penyewaan.tgl_kembali_rencana,
-                            )
-                        }}
-                    </p>
-                    <Button as-child size="sm" class="mt-1 w-full">
+                    <div class="space-y-1 text-slate-700">
+                        <p class="flex items-center gap-1.5 font-semibold">
+                            <UserIcon class="size-3.5 text-blue-600" />
+                            <span>{{
+                                result.active_penyewaan.penyewa?.name ?? '-'
+                            }}</span>
+                        </p>
+                        <p
+                            class="flex items-center gap-1.5 text-slate-600 tabular-nums"
+                        >
+                            <Calendar class="size-3.5 text-blue-600" />
+                            Tenggat:
+                            {{
+                                formatTanggal(
+                                    result.active_penyewaan.tgl_kembali_rencana,
+                                )
+                            }}
+                        </p>
+                    </div>
+                    <Button
+                        as-child
+                        class="min-h-[48px] w-full rounded-xl bg-blue-600 font-bold text-white hover:bg-blue-700"
+                    >
                         <Link
                             :href="
                                 pengembalianShow(
@@ -220,12 +243,12 @@ async function handleScan(kodeAset: string): Promise<void> {
                                 )
                             "
                         >
-                            <PackageCheck class="size-4" />
+                            <PackageCheck class="size-5" />
                             Proses Pengembalian Transaksi Ini
                         </Link>
                     </Button>
                 </div>
-            </CardContent>
-        </Card>
+            </div>
+        </section>
     </div>
 </template>

@@ -20,7 +20,7 @@ defineOptions({
     layout: {
         title: 'Masuk ke Akun SewaAlat',
         description:
-            'Masukkan email dan password Anda atau gunakan akses cepat demo di bawah',
+            'Masukkan email dan password Anda atau pilih akun demo 1-klik di bawah',
     },
 });
 
@@ -51,7 +51,7 @@ const demoAccounts = [
         email: 'admin@sewaalat.test',
         password: 'password',
         icon: ShieldCheck,
-        badgeClass: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+        iconBoxClass: 'bg-blue-100 text-blue-700',
     },
     {
         role: 'petugas',
@@ -60,7 +60,7 @@ const demoAccounts = [
         email: 'petugas@sewaalat.test',
         password: 'password',
         icon: QrCode,
-        badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        iconBoxClass: 'bg-sky-100 text-sky-700',
     },
     {
         role: 'penyewa',
@@ -69,7 +69,7 @@ const demoAccounts = [
         email: 'penyewa@sewaalat.test',
         password: 'password',
         icon: UserIcon,
-        badgeClass: 'bg-purple-500/15 text-purple-700 dark:text-purple-300',
+        iconBoxClass: 'bg-amber-100 text-amber-700',
     },
 ] as const;
 
@@ -110,17 +110,19 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
 
     <div
         v-if="status"
-        class="mb-4 text-center text-sm font-medium text-green-600"
+        class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-700"
     >
         {{ status }}
     </div>
 
     <PasskeyVerify />
 
-    <form @submit.prevent="submit" class="flex flex-col gap-6">
-        <div class="grid gap-6">
-            <div class="grid gap-2">
-                <Label for="email">Alamat Email</Label>
+    <form @submit.prevent="submit" class="flex flex-col gap-5">
+        <div class="grid gap-4">
+            <div class="grid gap-1.5">
+                <Label for="email" class="text-xs font-semibold text-slate-700">
+                    Alamat Email
+                </Label>
                 <Input
                     id="email"
                     v-model="form.email"
@@ -132,17 +134,23 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
                     autocomplete="email"
                     :disabled="form.processing"
                     placeholder="email@sewaalat.test"
+                    class="border-slate-300 bg-white focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="form.errors.email" />
             </div>
 
-            <div class="grid gap-2">
+            <div class="grid gap-1.5">
                 <div class="flex items-center justify-between">
-                    <Label for="password">Password</Label>
+                    <Label
+                        for="password"
+                        class="text-xs font-semibold text-slate-700"
+                    >
+                        Password
+                    </Label>
                     <TextLink
                         v-if="canResetPassword"
                         :href="request()"
-                        class="text-sm"
+                        class="text-xs font-medium text-blue-600 hover:text-blue-700"
                         :tabindex="5"
                     >
                         Lupa password?
@@ -156,13 +164,17 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
                     :tabindex="2"
                     autocomplete="current-password"
                     :disabled="form.processing"
-                    placeholder="Password"
+                    placeholder="Masukkan password"
+                    class="border-slate-300 bg-white focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="form.errors.password" />
             </div>
 
-            <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
+            <div class="flex items-center justify-between pt-0.5">
+                <Label
+                    for="remember"
+                    class="flex items-center gap-2.5 text-xs font-medium text-slate-600"
+                >
                     <Checkbox
                         id="remember"
                         name="remember"
@@ -173,13 +185,13 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
                             (val) => (form.remember = val === true)
                         "
                     />
-                    <span>Ingat saya</span>
+                    <span>Ingat sesi login saya</span>
                 </Label>
             </div>
 
             <Button
                 type="submit"
-                class="mt-2 w-full"
+                class="mt-1 h-10 w-full bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
                 :tabindex="4"
                 :disabled="form.processing"
                 data-test="login-button"
@@ -193,39 +205,52 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
             </Button>
         </div>
 
-        <div class="text-center text-sm text-muted-foreground">
-            Belum punya akun?
-            <TextLink :href="register()" :tabindex="5">Daftar</TextLink>
+        <div class="text-center text-xs text-slate-500">
+            Belum punya akun penyewa?
+            <TextLink
+                :href="register()"
+                :tabindex="5"
+                class="font-semibold text-blue-600 hover:text-blue-700"
+            >
+                Daftar di sini
+            </TextLink>
         </div>
     </form>
 
     <!-- Portfolio 1-Click Quick Demo Login Panel -->
     <div
         v-if="demoMode"
-        class="mt-6 rounded-xl border border-dashed border-primary/35 bg-muted/30 p-4"
+        class="mt-6 border-t border-slate-200 pt-5"
         data-test="quick-demo-login-panel"
     >
         <div class="mb-3 flex items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 text-xs font-semibold">
-                <Sparkles class="size-3.5 text-primary" />
+            <div
+                class="flex items-center gap-1.5 text-xs font-semibold text-slate-800"
+            >
+                <Sparkles class="size-3.5 text-blue-600" />
                 <span>Akses Cepat Demo (1-Klik)</span>
             </div>
-            <Badge variant="outline" class="text-[10px]">Portofolio</Badge>
+            <Badge
+                variant="outline"
+                class="border-blue-200 bg-blue-50 text-[10px] font-semibold text-blue-700"
+            >
+                Portofolio
+            </Badge>
         </div>
 
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-2.5">
             <button
                 v-for="account in demoAccounts"
                 :key="account.role"
                 type="button"
                 :disabled="form.processing"
                 :data-test="`demo-login-${account.role}`"
-                class="group flex w-full items-start gap-3 rounded-lg border bg-background p-3 text-left transition-all hover:border-primary/50 hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-60"
+                class="group flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition-all hover:border-blue-300 hover:bg-blue-50/70 disabled:cursor-not-allowed disabled:opacity-60"
                 @click="loginAsDemo(account)"
             >
                 <div
-                    class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md"
-                    :class="account.badgeClass"
+                    class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg"
+                    :class="account.iconBoxClass"
                 >
                     <Spinner
                         v-if="
@@ -238,11 +263,11 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
 
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-semibold text-foreground">
+                        <span class="text-xs font-semibold text-slate-900">
                             {{ account.title }}
                         </span>
                         <span
-                            class="text-[10px] font-medium text-primary opacity-80 group-hover:opacity-100"
+                            class="text-[11px] font-semibold text-blue-600 transition-transform group-hover:translate-x-0.5"
                         >
                             {{
                                 form.processing &&
@@ -252,13 +277,11 @@ function loginAsDemo(account: (typeof demoAccounts)[number]): void {
                             }}
                         </span>
                     </div>
-                    <p
-                        class="mt-0.5 text-[11px] leading-snug text-muted-foreground"
-                    >
+                    <p class="mt-0.5 text-[11px] leading-snug text-slate-600">
                         {{ account.subtitle }}
                     </p>
                     <p
-                        class="mt-1 truncate font-mono text-[10px] text-muted-foreground/80"
+                        class="mt-1.5 inline-flex max-w-full items-center truncate rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-slate-600"
                     >
                         {{ account.email }} · {{ account.password }}
                     </p>

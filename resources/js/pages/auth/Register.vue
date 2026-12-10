@@ -30,11 +30,13 @@ defineOptions({
         v-bind="store.form()"
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-6"
+        class="flex flex-col gap-5"
     >
-        <div class="grid gap-5">
-            <div class="grid gap-2">
-                <Label for="name">Nama Lengkap</Label>
+        <div class="grid gap-4">
+            <div class="grid gap-1.5">
+                <Label for="name" class="text-xs font-semibold text-slate-700">
+                    Nama Lengkap
+                </Label>
                 <Input
                     id="name"
                     type="text"
@@ -44,12 +46,15 @@ defineOptions({
                     autocomplete="name"
                     name="name"
                     placeholder="Nama lengkap sesuai identitas"
+                    class="border-slate-300 bg-white focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="errors.name" />
             </div>
 
-            <div class="grid gap-2">
-                <Label for="email">Alamat Email</Label>
+            <div class="grid gap-1.5">
+                <Label for="email" class="text-xs font-semibold text-slate-700">
+                    Alamat Email
+                </Label>
                 <Input
                     id="email"
                     type="email"
@@ -58,25 +63,37 @@ defineOptions({
                     autocomplete="email"
                     name="email"
                     placeholder="nama@contoh.com"
+                    class="border-slate-300 bg-white focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="errors.email" />
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div class="grid gap-2">
-                    <Label for="nik_identitas">NIK / KTP / SIM</Label>
+            <div class="grid gap-3.5 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <Label
+                        for="nik_identitas"
+                        class="text-xs font-semibold text-slate-700"
+                    >
+                        NIK / KTP / SIM
+                    </Label>
                     <Input
                         id="nik_identitas"
                         type="text"
                         :tabindex="3"
                         name="nik_identitas"
-                        placeholder="Nomor identitas (opsional)"
+                        placeholder="Opsional"
+                        class="border-slate-300 bg-white font-mono text-xs tracking-wider focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                     />
                     <InputError :message="errors.nik_identitas" />
                 </div>
 
-                <div class="grid gap-2">
-                    <Label for="no_hp">Nomor HP / WhatsApp</Label>
+                <div class="grid gap-1.5">
+                    <Label
+                        for="no_hp"
+                        class="text-xs font-semibold text-slate-700"
+                    >
+                        Nomor HP / WhatsApp
+                    </Label>
                     <Input
                         id="no_hp"
                         type="tel"
@@ -84,26 +101,37 @@ defineOptions({
                         autocomplete="tel"
                         name="no_hp"
                         placeholder="08xxxxxxxxxx"
+                        class="border-slate-300 bg-white focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                     />
                     <InputError :message="errors.no_hp" />
                 </div>
             </div>
 
-            <div class="grid gap-2">
-                <Label for="alamat">Alamat Lengkap</Label>
+            <div class="grid gap-1.5">
+                <Label
+                    for="alamat"
+                    class="text-xs font-semibold text-slate-700"
+                >
+                    Alamat Lengkap
+                </Label>
                 <textarea
                     id="alamat"
                     name="alamat"
                     rows="2"
                     :tabindex="5"
                     placeholder="Alamat domisili saat ini (opsional)"
-                    class="flex min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30"
+                    class="flex min-h-16 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-slate-400 focus-visible:border-blue-600 focus-visible:ring-[3px] focus-visible:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <InputError :message="errors.alamat" />
             </div>
 
-            <div class="grid gap-2">
-                <Label for="password">Password</Label>
+            <div class="grid gap-1.5">
+                <Label
+                    for="password"
+                    class="text-xs font-semibold text-slate-700"
+                >
+                    Password
+                </Label>
                 <PasswordInput
                     id="password"
                     required
@@ -112,12 +140,18 @@ defineOptions({
                     name="password"
                     placeholder="Password"
                     :passwordrules="passwordRules"
+                    class="border-slate-300 bg-white focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="errors.password" />
             </div>
 
-            <div class="grid gap-2">
-                <Label for="password_confirmation">Konfirmasi Password</Label>
+            <div class="grid gap-1.5">
+                <Label
+                    for="password_confirmation"
+                    class="text-xs font-semibold text-slate-700"
+                >
+                    Konfirmasi Password
+                </Label>
                 <PasswordInput
                     id="password_confirmation"
                     required
@@ -126,30 +160,32 @@ defineOptions({
                     name="password_confirmation"
                     placeholder="Ulangi password"
                     :passwordrules="passwordRules"
+                    class="border-slate-300 bg-white focus-visible:border-blue-600 focus-visible:ring-blue-500/20"
                 />
                 <InputError :message="errors.password_confirmation" />
             </div>
 
             <Button
                 type="submit"
-                class="mt-2 w-full"
+                class="mt-1 h-10 w-full bg-blue-600 font-semibold text-white hover:bg-blue-700"
                 :tabindex="8"
                 :disabled="processing"
                 data-test="register-user-button"
             >
                 <Spinner v-if="processing" />
-                Daftar Akun
+                {{ processing ? 'Mendaftarkan...' : 'Daftar Akun' }}
             </Button>
         </div>
 
-        <div class="text-center text-sm text-muted-foreground">
+        <div class="text-center text-xs text-slate-500">
             Sudah punya akun?
             <TextLink
                 :href="login()"
-                class="underline underline-offset-4"
+                class="font-semibold text-blue-700 hover:text-blue-800"
                 :tabindex="9"
-                >Masuk di sini</TextLink
             >
+                Masuk di sini
+            </TextLink>
         </div>
     </Form>
 </template>

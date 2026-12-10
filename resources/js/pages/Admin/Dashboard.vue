@@ -12,15 +12,10 @@ import {
     Users,
     Wallet,
 } from '@lucide/vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { dashboard } from '@/routes';
 import { index as barangIndex } from '@/routes/admin/barang';
 import { index as cetakStikerIndex } from '@/routes/admin/cetak-stiker';
@@ -29,7 +24,6 @@ import { index as laporanIndex } from '@/routes/admin/laporan';
 import { index as logAktivitasIndex } from '@/routes/admin/log-aktivitas';
 import { index as unitBarangIndex } from '@/routes/admin/unit-barang';
 import { index as usersIndex } from '@/routes/admin/users';
-import { formatRupiah } from '@/utils/format';
 
 type AdminStats = {
     totalUsers: number;
@@ -75,228 +69,523 @@ defineOptions({
 <template>
     <Head title="Dashboard Admin" />
 
-    <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+    <div class="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:gap-6 md:p-6">
+        <!-- Responsive Page Header -->
         <div
-            class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+            class="animate-fade-up flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
-            <div>
-                <h1 class="text-2xl font-bold tracking-tight">
+            <div class="min-w-0">
+                <h1
+                    class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl"
+                >
                     Ringkasan Operasional SewaAlat
                 </h1>
-                <p class="text-sm text-muted-foreground">
+                <p class="mt-1 text-xs text-slate-500 sm:text-sm">
                     Pantau status inventaris fisik, kategori aset, transaksi
-                    aktif, dan pendapatan sewa.
+                    aktif, dan pendapatan sewa secara real-time.
                 </p>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <Button as-child variant="outline" size="sm">
+            <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
+                <Button
+                    as-child
+                    variant="outline"
+                    size="sm"
+                    class="flex-1 border-slate-300 bg-white text-slate-700 hover:bg-slate-50 sm:flex-initial"
+                >
                     <Link :href="cetakStikerIndex()">
-                        <QrCode class="size-4" />
-                        Cetak Stiker QR
+                        <QrCode class="size-4 shrink-0" />
+                        <span>Cetak Stiker QR</span>
                     </Link>
                 </Button>
-                <Button as-child size="sm">
+                <Button
+                    as-child
+                    size="sm"
+                    class="flex-1 bg-blue-600 text-white shadow-sm hover:bg-blue-700 active:bg-blue-800 sm:flex-initial"
+                >
                     <Link :href="unitBarangIndex()">
-                        <Boxes class="size-4" />
-                        Kelola Unit Fisik
+                        <Boxes class="size-4 shrink-0" />
+                        <span>Kelola Unit Fisik</span>
                     </Link>
                 </Button>
             </div>
         </div>
 
-        <!-- KPI Grid -->
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-                <CardHeader
-                    class="flex flex-row items-center justify-between pb-2"
-                >
-                    <CardDescription>Pendapatan Sewa Lunas</CardDescription>
-                    <Wallet class="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    <div class="text-2xl font-bold">
-                        {{ formatRupiah(stats.pendapatanLunas) }}
+        <!-- 4-Column Responsive KPI Grid -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div
+                class="animate-fade-up min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md sm:p-5"
+                style="animation-delay: 30ms"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="truncate text-xs font-medium tracking-wide text-slate-500 uppercase"
+                        >
+                            Pendapatan Sewa Lunas
+                        </p>
+                        <p
+                            class="mt-2 text-xl font-bold tracking-tight break-words text-slate-900 tabular-nums sm:text-2xl"
+                        >
+                            <CurrencyText :amount="stats.pendapatanLunas" />
+                        </p>
                     </div>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                        Denda belum lunas:
-                        {{ formatRupiah(stats.dendaBelumLunas) }}
-                    </p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader
-                    class="flex flex-row items-center justify-between pb-2"
+                    <div
+                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"
+                    >
+                        <Wallet class="size-5" />
+                    </div>
+                </div>
+                <div
+                    class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500"
                 >
-                    <CardDescription>Total Unit Fisik</CardDescription>
-                    <Boxes class="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    <div class="text-2xl font-bold">{{ stats.totalUnit }}</div>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                        {{ stats.unitTersedia }} tersedia ·
-                        {{ stats.unitDipinjam }} dipinjam ·
+                    <span>Denda belum lunas</span>
+                    <span
+                        class="font-semibold"
+                        :class="
+                            stats.dendaBelumLunas > 0
+                                ? 'text-amber-700'
+                                : 'text-slate-700'
+                        "
+                    >
+                        <CurrencyText :amount="stats.dendaBelumLunas" />
+                    </span>
+                </div>
+            </div>
+
+            <div
+                class="animate-fade-up min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md sm:p-5"
+                style="animation-delay: 70ms"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="truncate text-xs font-medium tracking-wide text-slate-500 uppercase"
+                        >
+                            Total Unit Fisik
+                        </p>
+                        <p
+                            class="mt-2 text-xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-2xl"
+                        >
+                            {{ stats.totalUnit }}
+                            <span class="text-sm font-medium text-slate-400">
+                                unit
+                            </span>
+                        </p>
+                    </div>
+                    <div
+                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600"
+                    >
+                        <Boxes class="size-5" />
+                    </div>
+                </div>
+                <div
+                    class="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-3 text-xs tabular-nums"
+                >
+                    <span class="font-medium text-emerald-700">
+                        {{ stats.unitTersedia }} tersedia
+                    </span>
+                    <span class="text-slate-300">·</span>
+                    <span class="font-medium text-blue-700">
+                        {{ stats.unitDipinjam }} dipinjam
+                    </span>
+                    <span class="text-slate-300">·</span>
+                    <span class="font-medium text-rose-700">
                         {{ stats.unitRusak }} rusak
-                    </p>
-                </CardContent>
-            </Card>
+                    </span>
+                </div>
+            </div>
 
-            <Card>
-                <CardHeader
-                    class="flex flex-row items-center justify-between pb-2"
-                >
-                    <CardDescription>Transaksi Aktif</CardDescription>
-                    <Clock class="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    <div class="text-2xl font-bold">
-                        {{ stats.penyewaanAktif }}
+            <div
+                class="animate-fade-up min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md sm:p-5"
+                style="animation-delay: 110ms"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="truncate text-xs font-medium tracking-wide text-slate-500 uppercase"
+                        >
+                            Transaksi Aktif
+                        </p>
+                        <p
+                            class="mt-2 text-xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-2xl"
+                        >
+                            {{ stats.penyewaanAktif }}
+                        </p>
                     </div>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                        {{ stats.penyewaanMenunggu }} menunggu verifikasi
-                        petugas
-                    </p>
-                </CardContent>
-            </Card>
+                    <div
+                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"
+                    >
+                        <Clock class="size-5" />
+                    </div>
+                </div>
+                <div
+                    class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500"
+                >
+                    <span>Menunggu verifikasi</span>
+                    <StatusBadge
+                        :status="
+                            stats.penyewaanMenunggu > 0 ? 'menunggu' : 'selesai'
+                        "
+                        :label="`${stats.penyewaanMenunggu} antrean`"
+                        :show-dot="false"
+                    />
+                </div>
+            </div>
 
-            <Card>
-                <CardHeader
-                    class="flex flex-row items-center justify-between pb-2"
-                >
-                    <CardDescription>Katalog & Pengguna</CardDescription>
-                    <Users class="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                    <div class="text-2xl font-bold">
-                        {{ stats.totalBarang }} Alat
+            <div
+                class="animate-fade-up min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-blue-200 hover:shadow-md sm:p-5"
+                style="animation-delay: 150ms"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="truncate text-xs font-medium tracking-wide text-slate-500 uppercase"
+                        >
+                            Katalog &amp; Pengguna
+                        </p>
+                        <p
+                            class="mt-2 text-xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-2xl"
+                        >
+                            {{ stats.totalBarang }}
+                            <span class="text-sm font-medium text-slate-400">
+                                alat
+                            </span>
+                        </p>
                     </div>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                        {{ stats.totalKategori }} kategori ·
-                        {{ stats.totalUsers }} pengguna terdaftar
-                    </p>
-                </CardContent>
-            </Card>
+                    <div
+                        class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700"
+                    >
+                        <Users class="size-5" />
+                    </div>
+                </div>
+                <div
+                    class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 tabular-nums"
+                >
+                    <span>{{ stats.totalKategori }} kategori aktif</span>
+                    <span class="font-medium text-slate-700">
+                        {{ stats.totalUsers }} pengguna
+                    </span>
+                </div>
+            </div>
         </div>
 
-        <div class="grid gap-6 lg:grid-cols-3">
-            <!-- Kategori Strip Overview -->
-            <Card class="lg:col-span-2">
-                <CardHeader
-                    class="flex flex-row items-center justify-between gap-2"
+        <!-- Adaptive 12-Column Main Overview Grid -->
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <!-- Kategori & Identitas Aset Panel -->
+            <div
+                class="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs lg:col-span-8"
+            >
+                <div
+                    class="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                 >
-                    <div>
-                        <CardTitle>Kategori & Identitas Warna Aset</CardTitle>
-                        <CardDescription>
-                            Prefiks kode, nomor urut monotonik, dan warna strip
-                            stiker QR.
-                        </CardDescription>
+                    <div class="min-w-0">
+                        <h2 class="text-base font-semibold text-slate-900">
+                            Status Inventaris &amp; Identitas Kategori
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Prefiks kode aset, urutan monotonik terakhir, dan
+                            warna strip stiker QR.
+                        </p>
                     </div>
-                    <Button as-child variant="ghost" size="sm">
+                    <Button
+                        as-child
+                        variant="ghost"
+                        size="sm"
+                        class="self-start text-blue-600 hover:bg-blue-50 hover:text-blue-700 sm:self-auto"
+                    >
                         <Link :href="kategoriIndex()">
-                            Kelola
+                            Kelola Kategori
                             <ArrowRight class="size-4" />
                         </Link>
                     </Button>
-                </CardHeader>
-                <CardContent>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div
-                            v-for="item in kategoriSummary"
-                            :key="item.id_kategori"
-                            class="flex items-center justify-between rounded-lg border p-3"
+                </div>
+
+                <!-- Distribusi Status Unit Fisik -->
+                <div
+                    class="grid grid-cols-2 gap-2.5 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5 sm:grid-cols-4 sm:px-5"
+                >
+                    <div
+                        class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                    >
+                        <StatusBadge status="tersedia" />
+                        <span
+                            class="text-sm font-bold text-slate-900 tabular-nums"
                         >
-                            <div class="flex items-center gap-3">
+                            {{ stats.unitTersedia }}
+                        </span>
+                    </div>
+                    <div
+                        class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                    >
+                        <StatusBadge status="dipinjam" />
+                        <span
+                            class="text-sm font-bold text-slate-900 tabular-nums"
+                        >
+                            {{ stats.unitDipinjam }}
+                        </span>
+                    </div>
+                    <div
+                        class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                    >
+                        <StatusBadge status="rusak" />
+                        <span
+                            class="text-sm font-bold text-slate-900 tabular-nums"
+                        >
+                            {{ stats.unitRusak }}
+                        </span>
+                    </div>
+                    <div
+                        class="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2"
+                    >
+                        <StatusBadge status="hilang" />
+                        <span
+                            class="text-sm font-bold text-slate-900 tabular-nums"
+                        >
+                            {{ stats.unitHilang }}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Mobile Card List (< md) -->
+                <div class="divide-y divide-slate-100 md:hidden">
+                    <div
+                        v-for="item in kategoriSummary"
+                        :key="item.id_kategori"
+                        class="space-y-2 px-4 py-3.5"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex min-w-0 items-center gap-2">
+                                <AssetCodeTag
+                                    :code="item.kode_kategori"
+                                    :color-hex="item.kode_warna"
+                                />
                                 <span
-                                    class="h-9 w-2 shrink-0 rounded-full"
+                                    class="truncate text-sm font-semibold text-slate-900"
+                                >
+                                    {{ item.nama_kategori }}
+                                </span>
+                            </div>
+                            <span
+                                class="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 tabular-nums"
+                            >
+                                {{ item.barang_count }} alat
+                            </span>
+                        </div>
+                        <div
+                            class="flex items-center justify-between gap-2 text-xs text-slate-500"
+                        >
+                            <span
+                                class="inline-flex items-center gap-1.5 font-mono"
+                            >
+                                <span
+                                    class="size-2.5 rounded-full ring-1 ring-black/10"
                                     :style="{
                                         backgroundColor: item.kode_warna,
                                     }"
                                 />
-                                <div>
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class="font-mono text-sm font-bold"
-                                        >
-                                            {{ item.kode_kategori }}
-                                        </span>
-                                        <span class="text-sm font-medium">
-                                            {{ item.nama_kategori }}
-                                        </span>
-                                    </div>
-                                    <p class="text-xs text-muted-foreground">
-                                        {{ item.barang_count }} barang · Seq #{{
-                                            item.last_sequence
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
-                            <Badge variant="outline" class="font-mono text-xs">
                                 {{ item.kode_warna }}
-                            </Badge>
+                            </span>
+                            <span class="font-mono font-semibold tabular-nums">
+                                Seq: {{ item.kode_kategori }}-{{
+                                    String(item.last_sequence).padStart(4, '0')
+                                }}
+                            </span>
                         </div>
                     </div>
-                </CardContent>
-            </Card>
+                    <p
+                        v-if="kategoriSummary.length === 0"
+                        class="px-4 py-8 text-center text-sm text-slate-500"
+                    >
+                        Belum ada kategori aset yang terdaftar.
+                    </p>
+                </div>
 
-            <!-- Quick Links -->
-            <Card>
-                <CardHeader>
-                    <CardTitle>Akses Cepat Admin</CardTitle>
-                    <CardDescription>
-                        Navigasi langsung ke modul manajemen utama.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="flex flex-col gap-2">
-                    <Button as-child variant="outline" class="justify-between">
-                        <Link :href="usersIndex()">
-                            <span class="flex items-center gap-2">
-                                <Users class="size-4" />
-                                Manajemen Pengguna
-                            </span>
-                            <ArrowRight class="size-4" />
-                        </Link>
-                    </Button>
-                    <Button as-child variant="outline" class="justify-between">
-                        <Link :href="barangIndex()">
-                            <span class="flex items-center gap-2">
-                                <Tags class="size-4" />
-                                Katalog Barang & Tarif
-                            </span>
-                            <ArrowRight class="size-4" />
-                        </Link>
-                    </Button>
-                    <Button as-child variant="outline" class="justify-between">
-                        <Link :href="laporanIndex()">
-                            <span class="flex items-center gap-2">
-                                <FileBarChart2 class="size-4" />
-                                Laporan PDF
-                            </span>
-                            <ArrowRight class="size-4" />
-                        </Link>
-                    </Button>
-                    <Button as-child variant="outline" class="justify-between">
-                        <Link :href="logAktivitasIndex()">
-                            <span class="flex items-center gap-2">
-                                <Activity class="size-4" />
-                                Audit Trail
-                            </span>
-                            <ArrowRight class="size-4" />
-                        </Link>
-                    </Button>
+                <!-- Desktop/Tablet Scroll-Safe Table (>= md) -->
+                <div class="hidden w-full overflow-x-auto md:block">
+                    <table class="w-full text-left text-sm">
+                        <thead
+                            class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                        >
+                            <tr>
+                                <th class="px-5 py-3 whitespace-nowrap">
+                                    Kode Kategori
+                                </th>
+                                <th class="px-5 py-3">Nama Kategori</th>
+                                <th class="px-5 py-3 whitespace-nowrap">
+                                    Warna Hex
+                                </th>
+                                <th class="px-5 py-3 whitespace-nowrap">
+                                    Sequence Terakhir
+                                </th>
+                                <th
+                                    class="px-5 py-3 text-right whitespace-nowrap"
+                                >
+                                    Jumlah Barang
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr
+                                v-for="item in kategoriSummary"
+                                :key="item.id_kategori"
+                                class="transition-colors duration-150 hover:bg-blue-50/40"
+                            >
+                                <td class="px-5 py-3 whitespace-nowrap">
+                                    <AssetCodeTag
+                                        :code="item.kode_kategori"
+                                        :color-hex="item.kode_warna"
+                                    />
+                                </td>
+                                <td
+                                    class="px-5 py-3 font-medium text-slate-900"
+                                >
+                                    {{ item.nama_kategori }}
+                                </td>
+                                <td class="px-5 py-3 whitespace-nowrap">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs text-slate-700"
+                                    >
+                                        <span
+                                            class="size-2.5 rounded-full ring-1 ring-black/10"
+                                            :style="{
+                                                backgroundColor:
+                                                    item.kode_warna,
+                                            }"
+                                        />
+                                        {{ item.kode_warna }}
+                                    </span>
+                                </td>
+                                <td class="px-5 py-3 whitespace-nowrap">
+                                    <span
+                                        class="font-mono text-xs font-semibold tracking-wider text-slate-600 tabular-nums"
+                                    >
+                                        {{ item.kode_kategori }}-{{
+                                            String(item.last_sequence).padStart(
+                                                4,
+                                                '0',
+                                            )
+                                        }}
+                                    </span>
+                                </td>
+                                <td
+                                    class="px-5 py-3 text-right font-semibold whitespace-nowrap text-slate-900 tabular-nums"
+                                >
+                                    {{ item.barang_count }}
+                                </td>
+                            </tr>
+                            <tr v-if="kategoriSummary.length === 0">
+                                <td
+                                    colspan="5"
+                                    class="px-5 py-8 text-center text-sm text-slate-500"
+                                >
+                                    Belum ada kategori aset yang terdaftar.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Right Column: Quick Links & Alert -->
+            <div
+                class="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-2xs lg:col-span-4"
+            >
+                <div class="border-b border-slate-200 px-4 py-4 sm:px-5">
+                    <h2 class="text-base font-semibold text-slate-900">
+                        Akses Cepat Admin
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Navigasi langsung ke modul operasional utama.
+                    </p>
+                </div>
+
+                <div class="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
+                    <Link
+                        :href="usersIndex()"
+                        class="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 active:scale-[0.99]"
+                    >
+                        <span class="flex min-w-0 items-center gap-2.5">
+                            <Users
+                                class="size-4 shrink-0 text-slate-400 group-hover:text-blue-600"
+                            />
+                            <span class="truncate">Manajemen Pengguna</span>
+                        </span>
+                        <ArrowRight
+                            class="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                        />
+                    </Link>
+
+                    <Link
+                        :href="barangIndex()"
+                        class="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 active:scale-[0.99]"
+                    >
+                        <span class="flex min-w-0 items-center gap-2.5">
+                            <Tags
+                                class="size-4 shrink-0 text-slate-400 group-hover:text-blue-600"
+                            />
+                            <span class="truncate"
+                                >Katalog Barang &amp; Tarif</span
+                            >
+                        </span>
+                        <ArrowRight
+                            class="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                        />
+                    </Link>
+
+                    <Link
+                        :href="laporanIndex()"
+                        class="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 active:scale-[0.99]"
+                    >
+                        <span class="flex min-w-0 items-center gap-2.5">
+                            <FileBarChart2
+                                class="size-4 shrink-0 text-slate-400 group-hover:text-blue-600"
+                            />
+                            <span class="truncate">Pusat Laporan PDF</span>
+                        </span>
+                        <ArrowRight
+                            class="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                        />
+                    </Link>
+
+                    <Link
+                        :href="logAktivitasIndex()"
+                        class="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 active:scale-[0.99]"
+                    >
+                        <span class="flex min-w-0 items-center gap-2.5">
+                            <Activity
+                                class="size-4 shrink-0 text-slate-400 group-hover:text-blue-600"
+                            />
+                            <span class="truncate"
+                                >Audit Trail (Log Aktivitas)</span
+                            >
+                        </span>
+                        <ArrowRight
+                            class="size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600"
+                        />
+                    </Link>
 
                     <div
                         v-if="stats.unitRusak > 0 || stats.unitHilang > 0"
-                        class="mt-2 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
+                        class="mt-auto flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-800"
                     >
-                        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-                        <span>
-                            Terdapat {{ stats.unitRusak }} unit rusak dan
-                            {{ stats.unitHilang }} unit hilang yang tidak masuk
-                            stok tersedia.
-                        </span>
+                        <AlertTriangle
+                            class="mt-0.5 size-4 shrink-0 text-rose-600"
+                        />
+                        <div class="min-w-0 leading-relaxed">
+                            <p class="font-semibold">
+                                Perhatian Aset Bermasalah
+                            </p>
+                            <p class="mt-0.5 tabular-nums">
+                                Terdapat
+                                <strong>{{ stats.unitRusak }}</strong> unit
+                                rusak dan
+                                <strong>{{ stats.unitHilang }}</strong> unit
+                                hilang yang dikecualikan dari stok tersedia.
+                            </p>
+                        </div>
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </div>
         </div>
     </div>
 </template>

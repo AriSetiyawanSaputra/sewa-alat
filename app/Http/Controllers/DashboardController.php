@@ -121,7 +121,10 @@ class DashboardController extends Controller
                 'nama_barang',
                 'merk_model',
                 'tarif_sewa_harian',
+                'denda_per_hari',
                 'stok_tersedia',
+                'deskripsi',
+                'foto',
             ]);
 
         return Inertia::render('Penyewa/Dashboard', [

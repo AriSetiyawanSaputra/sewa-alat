@@ -11,16 +11,22 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Penyewa\KatalogController;
 use App\Http\Controllers\Penyewa\PenyewaanController;
 use App\Http\Controllers\Petugas\AntreanPenyewaanController;
+use App\Http\Controllers\Petugas\LaporanPetugasController;
 use App\Http\Controllers\Petugas\PengembalianController;
 use App\Http\Controllers\Petugas\ScannerController;
 use App\Http\Controllers\Petugas\StockOpnameController;
 use App\Http\Controllers\PublicCatalogController;
+use App\Http\Controllers\StrukTransaksiController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicCatalogController::class, 'index'])->name('home');
 
 Route::middleware(['auth', 'verified', 'role:admin,petugas,penyewa'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+});
+
+Route::middleware(['auth', 'verified', 'role:petugas,admin'])->group(function () {
+    Route::get('struk/{penyewaan}', [StrukTransaksiController::class, 'show'])->name('struk.show');
 });
 
 Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
@@ -78,6 +84,9 @@ Route::middleware(['auth', 'verified', 'role:petugas'])->group(function () {
     Route::post('stock-opname/{stockOpname}/sync', [StockOpnameController::class, 'sync'])->name('petugas.stock-opname.sync');
     Route::post('stock-opname/{stockOpname}/finalize', [StockOpnameController::class, 'finalize'])->name('petugas.stock-opname.finalize');
     Route::get('stock-opname/{stockOpname}/pdf', [StockOpnameController::class, 'exportPdf'])->name('petugas.stock-opname.pdf');
+
+    Route::get('petugas/laporan', [LaporanPetugasController::class, 'index'])->name('petugas.laporan.index');
+    Route::get('petugas/laporan/pdf', [LaporanPetugasController::class, 'exportPdf'])->name('petugas.laporan.pdf');
 });
 
 Route::middleware(['auth', 'verified', 'role:penyewa'])->group(function () {

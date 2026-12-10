@@ -3,27 +3,20 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowLeft,
-    CheckCircle2,
     CloudUpload,
     Download,
     ExternalLink,
     FileText,
+    HardDrive,
     Lock,
     Trash2,
-    WifiOff,
 } from '@lucide/vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import QrScanner from '@/components/QrScanner.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -94,6 +87,8 @@ const storageKey = `sewaalat_opname_scans_${props.opname.id_opname}`;
 const localScannedCodes = ref<string[]>([]);
 const catatan = ref(props.opname.catatan ?? '');
 const isFinalizeDialogOpen = ref(false);
+const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
+const scanFeedbackMessage = ref<string | null>(null);
 
 const syncedCodesSet = computed(() => {
     const set = new Set<string>();
@@ -139,6 +134,16 @@ const liveSalahLokasiCodes = computed(() =>
         (code) => !expectedCodeSet.value.has(code),
     ),
 );
+
+const scanProgressPercent = computed(() => {
+    if (props.expectedUnits.length === 0) {
+        return 100;
+    }
+    return Math.min(
+        100,
+        Math.round((liveCocokCount.value / props.expectedUnits.length) * 100),
+    );
+});
 
 onMounted(() => {
     if (props.opname.status === 'selesai') {
@@ -187,18 +192,25 @@ function handleScan(code: string): void {
     }
 
     if (allScannedCodesSet.value.has(normalized)) {
-        toast.info(`Unit ${normalized} sudah tercatat terpindai.`);
+        const msg = `Unit ${normalized} sudah tercatat terpindai.`;
+        scanFeedbackStatus.value = 'success';
+        scanFeedbackMessage.value = msg;
+        toast.info(msg);
         return;
     }
 
     localScannedCodes.value = [normalized, ...localScannedCodes.value];
 
     if (expectedCodeSet.value.has(normalized)) {
-        toast.success(`${normalized} — Cocok di ${props.opname.lokasi_gudang}`);
+        const msg = `${normalized} — Cocok di ${props.opname.lokasi_gudang}`;
+        scanFeedbackStatus.value = 'success';
+        scanFeedbackMessage.value = msg;
+        toast.success(msg);
     } else {
-        toast.warning(
-            `${normalized} — Terdeteksi di luar daftar ${props.opname.lokasi_gudang} (Salah Lokasi / Tidak Terdaftar)`,
-        );
+        const msg = `${normalized} — Terdeteksi di luar daftar ${props.opname.lokasi_gudang} (Salah Lokasi / Tidak Terdaftar)`;
+        scanFeedbackStatus.value = 'error';
+        scanFeedbackMessage.value = msg;
+        toast.warning(msg);
     }
 }
 
@@ -265,80 +277,118 @@ const finishedSummary = computed(() => ({
 <template>
     <Head :title="`Stock Opname #${opname.id_opname}`" />
 
-    <div class="flex flex-col gap-4 pb-8">
+    <div class="flex flex-col gap-4 pb-6">
+        <!-- Top Bar -->
         <div class="flex items-center justify-between gap-2">
-            <Button as-child variant="ghost" size="sm" class="-ml-2">
+            <Button
+                as-child
+                variant="ghost"
+                size="sm"
+                class="-ml-2 min-h-[40px] text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
+            >
                 <Link :href="index()">
                     <ArrowLeft class="size-4" />
                     Daftar Opname
                 </Link>
             </Button>
             <div class="flex items-center gap-1.5">
-                <Badge variant="outline" class="font-mono text-xs">
-                    OPN-#{{ opname.id_opname }}
-                </Badge>
-                <Badge
-                    :variant="
-                        opname.status === 'berjalan' ? 'default' : 'secondary'
-                    "
-                    class="capitalize"
-                >
-                    {{ opname.status }}
-                </Badge>
+                <AssetCodeTag :code="`OPN-#${opname.id_opname}`" />
+                <StatusBadge :status="opname.status" />
             </div>
         </div>
 
-        <!-- Session Header Summary -->
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-base">
-                    {{ opname.lokasi_gudang }}
-                </CardTitle>
-                <CardDescription class="text-xs">
-                    Tanggal: {{ formatTanggal(opname.tgl_opname) }} · Petugas:
-                    {{ opname.petugas?.name ?? '-' }}
-                    <span v-if="borrowedCount > 0">
-                        · {{ borrowedCount }} unit sedang dipinjam (dikecualikan
-                        dari daftar hilang)
-                    </span>
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="grid grid-cols-3 gap-2 p-4 pt-2 text-center">
-                <div class="rounded-lg border bg-emerald-500/10 p-2">
+        <!-- Session Status & Progress Summary Card -->
+        <section
+            class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <h1 class="text-base font-bold text-slate-900">
+                        {{ opname.lokasi_gudang }}
+                    </h1>
+                    <p class="mt-0.5 text-xs text-slate-500 tabular-nums">
+                        {{ formatTanggal(opname.tgl_opname) }} · Petugas:
+                        {{ opname.petugas?.name ?? '-' }}
+                    </p>
                     <p
-                        class="text-lg font-bold text-emerald-700 dark:text-emerald-300"
+                        v-if="borrowedCount > 0"
+                        class="mt-1 text-[11px] font-medium text-blue-700 tabular-nums"
                     >
+                        {{ borrowedCount }} unit sedang dipinjam (dikecualikan
+                        dari daftar hilang)
+                    </p>
+                </div>
+                <span
+                    v-if="opname.status === 'berjalan'"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"
+                >
+                    <HardDrive class="size-3" />
+                    <span>Auto-Save Lokal</span>
+                </span>
+            </div>
+
+            <!-- Live Progress Bar -->
+            <div v-if="opname.status === 'berjalan'" class="space-y-1.5">
+                <div
+                    class="flex items-center justify-between text-xs tabular-nums"
+                >
+                    <span class="font-medium text-slate-600">
+                        Progres Pindaian Gudang
+                    </span>
+                    <span class="font-bold text-emerald-700">
+                        {{ liveCocokCount }} / {{ expectedUnits.length }} unit
+                        ({{ scanProgressPercent }}%)
+                    </span>
+                </div>
+                <div
+                    class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+                >
+                    <div
+                        class="h-full rounded-full bg-blue-600 transition-all"
+                        :style="{ width: `${scanProgressPercent}%` }"
+                    />
+                </div>
+            </div>
+
+            <!-- 3-Column Semantic Stats -->
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+                <div
+                    class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5"
+                >
+                    <p class="text-xl font-bold text-emerald-800 tabular-nums">
                         {{
                             opname.status === 'berjalan'
                                 ? liveCocokCount
                                 : finishedSummary.cocok
                         }}
                     </p>
-                    <p class="text-[10px] text-muted-foreground">Cocok</p>
+                    <p class="text-[11px] font-semibold text-emerald-700/80">
+                        Cocok
+                    </p>
                 </div>
-                <div class="rounded-lg border bg-amber-500/10 p-2">
-                    <p
-                        class="text-lg font-bold text-amber-700 dark:text-amber-300"
-                    >
+                <div
+                    class="rounded-xl border border-amber-200 bg-amber-50 p-2.5"
+                >
+                    <p class="text-xl font-bold text-amber-800 tabular-nums">
                         {{
                             opname.status === 'berjalan'
                                 ? liveSalahLokasiCodes.length
                                 : finishedSummary.salah_lokasi
                         }}
                     </p>
-                    <p class="text-[10px] text-muted-foreground">
+                    <p class="text-[11px] font-semibold text-amber-700/80">
                         Salah Lokasi
                     </p>
                 </div>
-                <div class="rounded-lg border bg-destructive/10 p-2">
-                    <p class="text-lg font-bold text-destructive">
+                <div class="rounded-xl border border-rose-200 bg-rose-50 p-2.5">
+                    <p class="text-xl font-bold text-rose-800 tabular-nums">
                         {{
                             opname.status === 'berjalan'
                                 ? liveBelumTerpindaiCount
                                 : finishedSummary.hilang
                         }}
                     </p>
-                    <p class="text-[10px] text-muted-foreground">
+                    <p class="text-[11px] font-semibold text-rose-700/80">
                         {{
                             opname.status === 'berjalan'
                                 ? 'Belum Scan'
@@ -346,129 +396,162 @@ const finishedSummary = computed(() => ({
                         }}
                     </p>
                 </div>
-            </CardContent>
-        </Card>
+            </div>
+        </section>
 
         <!-- Active Scanning Mode -->
         <template v-if="opname.status === 'berjalan'">
-            <Card>
-                <CardHeader class="p-4 pb-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <CardTitle class="text-base">
+            <section
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-900">
                             Scan QR Unit Gudang
-                        </CardTitle>
-                        <Badge
-                            v-if="unsyncedLocalCodes.length > 0"
-                            variant="secondary"
-                            class="bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300"
-                        >
-                            <WifiOff class="size-3" />
-                            {{ unsyncedLocalCodes.length }} lokal
-                        </Badge>
-                    </div>
-                    <CardDescription class="text-xs">
-                        Hasil pindaian tersimpan otomatis di memori perangkat
-                        (<code>localStorage</code>) agar aman saat sinyal gudang
-                        terputus.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="space-y-3 p-4 pt-2">
-                    <QrScanner
-                        manual-placeholder="Ketik kode aset (mis. CAM-0001)"
-                        manual-button-label="Scan"
-                        @scan="handleScan"
-                    />
-
-                    <!-- Unsynced Local Scans -->
-                    <div
-                        v-if="unsyncedLocalCodes.length > 0"
-                        class="space-y-1.5 rounded-lg border bg-muted/30 p-3"
-                    >
-                        <p class="text-xs font-semibold">
-                            Antrean Pindaian Lokal (Belum Disinkronkan):
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Progres disimpan otomatis di
+                            <code>localStorage</code> agar aman jika koneksi
+                            terputus.
                         </p>
-                        <div class="flex flex-wrap gap-1.5">
-                            <Badge
-                                v-for="code in unsyncedLocalCodes"
-                                :key="code"
-                                variant="secondary"
-                                class="gap-1 font-mono text-xs"
-                            >
-                                {{ code }}
-                                <button
-                                    type="button"
-                                    class="ml-0.5 text-destructive"
-                                    title="Hapus dari antrean lokal"
-                                    @click="removeLocalCode(code)"
-                                >
-                                    <Trash2 class="size-3" />
-                                </button>
-                            </Badge>
-                        </div>
                     </div>
-                </CardContent>
-            </Card>
+                    <span
+                        v-if="unsyncedLocalCodes.length > 0"
+                        class="inline-flex shrink-0 items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 tabular-nums"
+                    >
+                        {{ unsyncedLocalCodes.length }} lokal
+                    </span>
+                </div>
 
-            <!-- Expected Warehouse Units Checklist -->
-            <Card>
-                <CardHeader class="p-4 pb-2">
-                    <CardTitle class="text-sm">
-                        Daftar Unit Terdaftar di {{ opname.lokasi_gudang }} ({{
-                            liveCocokCount
-                        }}/{{ expectedUnits.length }})
-                    </CardTitle>
-                </CardHeader>
-                <CardContent class="divide-y p-4 pt-0">
+                <QrScanner
+                    manual-placeholder="Ketik kode aset (mis. CAM-0001)"
+                    manual-button-label="Scan"
+                    :feedback-status="scanFeedbackStatus"
+                    :feedback-message="scanFeedbackMessage"
+                    @scan="handleScan"
+                />
+
+                <!-- Unsynced Local Scans -->
+                <div
+                    v-if="unsyncedLocalCodes.length > 0"
+                    class="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3"
+                >
+                    <p class="text-xs font-bold text-amber-900">
+                        Antrean Tersimpan di Perangkat (Belum Disinkronkan):
+                    </p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <span
+                            v-for="code in unsyncedLocalCodes"
+                            :key="code"
+                            class="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-1 font-mono text-xs font-semibold tracking-wider text-slate-800"
+                        >
+                            {{ code }}
+                            <button
+                                type="button"
+                                class="ml-0.5 rounded p-0.5 text-rose-600 hover:bg-rose-50"
+                                title="Hapus dari antrean lokal"
+                                @click="removeLocalCode(code)"
+                            >
+                                <Trash2 class="size-3.5" />
+                            </button>
+                        </span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Live Out-of-Location Feed -->
+            <section
+                v-if="liveSalahLokasiCodes.length > 0"
+                class="space-y-2 rounded-xl border border-rose-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="text-sm font-bold text-rose-800">
+                    Terdeteksi di Luar Daftar {{ opname.lokasi_gudang }} ({{
+                        liveSalahLokasiCodes.length
+                    }})
+                </h2>
+                <div class="divide-y divide-slate-100">
+                    <div
+                        v-for="code in liveSalahLokasiCodes"
+                        :key="code"
+                        class="flex items-center justify-between gap-2 py-2.5"
+                    >
+                        <AssetCodeTag :code="code" />
+                        <StatusBadge status="salah_lokasi" />
+                    </div>
+                </div>
+            </section>
+
+            <!-- Real-Time Expected Warehouse Units Checklist -->
+            <section
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="mb-2 text-sm font-bold text-slate-900 tabular-nums">
+                    Daftar Unit di {{ opname.lokasi_gudang }} ({{
+                        liveCocokCount
+                    }}
+                    / {{ expectedUnits.length }})
+                </h2>
+                <div class="divide-y divide-slate-100">
                     <div
                         v-for="u in expectedUnits"
                         :key="u.id_unit"
-                        class="flex items-center justify-between gap-2 py-2.5 text-xs"
+                        class="flex items-center justify-between gap-2 py-3 text-xs"
                     >
-                        <div class="min-w-0">
-                            <p class="font-mono font-bold">{{ u.kode_aset }}</p>
-                            <p class="truncate text-muted-foreground">
+                        <div class="min-w-0 space-y-1">
+                            <AssetCodeTag
+                                :code="u.kode_aset"
+                                :color-hex="u.barang?.kategori?.kode_warna"
+                            />
+                            <p class="truncate font-medium text-slate-700">
                                 {{ u.barang?.nama_barang ?? '-' }}
-                                {{ u.kode_rak ? `· ${u.kode_rak}` : '' }}
+                                <span
+                                    v-if="u.kode_rak"
+                                    class="font-mono text-slate-500"
+                                >
+                                    · {{ u.kode_rak }}
+                                </span>
                             </p>
                         </div>
-                        <Badge
+                        <StatusBadge
                             v-if="
                                 allScannedCodesSet.has(
                                     u.kode_aset.toUpperCase(),
                                 )
                             "
-                            variant="secondary"
-                            class="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        >
-                            <CheckCircle2 class="size-3" />
-                            Cocok
-                        </Badge>
-                        <Badge v-else variant="outline">Belum Scan</Badge>
+                            status="cocok"
+                            label="Cocok"
+                        />
+                        <StatusBadge
+                            v-else
+                            status="menunggu"
+                            label="Belum Scan"
+                        />
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
 
-            <!-- Notes & Bottom Action Buttons -->
-            <Card>
-                <CardContent class="space-y-2 p-4">
-                    <Label for="session-catatan" class="text-xs">
-                        Catatan Audit (Opsional)
-                    </Label>
-                    <textarea
-                        id="session-catatan"
-                        v-model="catatan"
-                        rows="2"
-                        placeholder="Catatan temuan di lapangan..."
-                        class="flex min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-                    />
-                </CardContent>
-            </Card>
+            <!-- Audit Note -->
+            <section
+                class="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <Label for="session-catatan" class="text-xs font-semibold">
+                    Catatan Audit (Opsional)
+                </Label>
+                <textarea
+                    id="session-catatan"
+                    v-model="catatan"
+                    rows="2"
+                    placeholder="Catatan temuan di lapangan..."
+                    class="flex min-h-20 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                />
+            </section>
 
-            <div class="grid grid-cols-2 gap-2">
+            <!-- Thumb-Friendly Bottom Action Buttons -->
+            <div class="grid grid-cols-2 gap-2.5">
                 <Button
                     type="button"
                     variant="outline"
-                    class="h-11"
+                    class="min-h-[48px] rounded-xl border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50"
                     :disabled="syncForm.processing"
                     @click="handleSync"
                 >
@@ -481,7 +564,7 @@ const finishedSummary = computed(() => ({
                 </Button>
                 <Button
                     type="button"
-                    class="h-11 font-semibold"
+                    class="min-h-[48px] rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700"
                     :disabled="finalizeForm.processing"
                     @click="isFinalizeDialogOpen = true"
                 >
@@ -493,14 +576,21 @@ const finishedSummary = computed(() => ({
 
         <!-- Finalized Result Mode -->
         <template v-else>
-            <div class="grid grid-cols-2 gap-2">
-                <Button as-child variant="outline" class="h-11">
+            <div class="grid grid-cols-2 gap-2.5">
+                <Button
+                    as-child
+                    variant="outline"
+                    class="min-h-[48px] rounded-xl border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50"
+                >
                     <a :href="`${pdf.url(opname.id_opname)}?mode=download`">
                         <Download class="size-4" />
-                        Unduh Berita Acara
+                        Unduh PDF
                     </a>
                 </Button>
-                <Button as-child class="h-11 font-semibold">
+                <Button
+                    as-child
+                    class="min-h-[48px] rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                >
                     <a
                         :href="pdf.url(opname.id_opname)"
                         target="_blank"
@@ -513,81 +603,110 @@ const finishedSummary = computed(() => ({
                 </Button>
             </div>
 
-            <Card>
-                <CardHeader class="p-4 pb-2">
-                    <CardTitle class="text-sm">
-                        Rincian Temuan ({{ opname.details.length }} unit)
-                    </CardTitle>
-                </CardHeader>
-                <CardContent class="divide-y p-4 pt-0">
+            <section
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="mb-2 text-sm font-bold text-slate-900 tabular-nums">
+                    Rincian Temuan Audit ({{ opname.details.length }} unit)
+                </h2>
+                <div class="divide-y divide-slate-100">
                     <div
                         v-for="detail in opname.details"
                         :key="detail.id"
-                        class="flex items-center justify-between gap-2 py-2.5 text-xs"
+                        class="flex items-center justify-between gap-2 py-3 text-xs"
                     >
-                        <div class="min-w-0">
-                            <p class="font-mono font-bold">
-                                {{ detail.unit?.kode_aset ?? '-' }}
-                            </p>
-                            <p class="truncate text-muted-foreground">
+                        <div class="min-w-0 space-y-1">
+                            <AssetCodeTag
+                                :code="detail.unit?.kode_aset ?? '-'"
+                            />
+                            <p class="truncate font-medium text-slate-700">
                                 {{ detail.unit?.barang?.nama_barang ?? '-' }} ·
                                 {{ detail.unit?.lokasi_gudang ?? '-' }}
                             </p>
                         </div>
-                        <Badge
-                            variant="secondary"
-                            :class="
-                                detail.status_temuan === 'cocok'
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    : detail.status_temuan === 'salah_lokasi'
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : 'bg-destructive/15 text-destructive'
-                            "
-                        >
-                            {{
-                                detail.status_temuan === 'cocok'
-                                    ? 'Cocok'
-                                    : detail.status_temuan === 'salah_lokasi'
-                                      ? 'Salah Lokasi'
-                                      : 'Hilang'
-                            }}
-                        </Badge>
+                        <StatusBadge :status="detail.status_temuan" />
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
         </template>
 
-        <!-- Confirm Finalize Dialog -->
+        <!-- Confirm Finalize Dialog with Audit Summary -->
         <Dialog v-model:open="isFinalizeDialogOpen">
-            <DialogContent class="sm:max-w-md">
+            <DialogContent class="border-slate-200 bg-white sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Selesaikan Sesi Stock Opname?</DialogTitle>
+                    <DialogTitle>Finalisasi Sesi Stock Opname?</DialogTitle>
                     <DialogDescription>
-                        Seluruh {{ liveBelumTerpindaiCount }} unit di
-                        <strong>{{ opname.lokasi_gudang }}</strong> yang belum
-                        terpindai (selain unit yang sedang dipinjam) akan
-                        otomatis ditandai sebagai <strong>Hilang</strong>. Sesi
-                        yang sudah selesai tidak dapat diubah lagi.
+                        Ringkasan hasil audit untuk
+                        <strong class="text-slate-900">{{
+                            opname.lokasi_gudang
+                        }}</strong>
+                        sebelum disimpan permanen. Sesi yang sudah difinalisasi
+                        tidak dapat diubah kembali.
                     </DialogDescription>
                 </DialogHeader>
+
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div
+                        class="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5"
+                    >
+                        <p
+                            class="text-lg font-bold text-emerald-800 tabular-nums"
+                        >
+                            {{ liveCocokCount }}
+                        </p>
+                        <p class="text-[11px] font-semibold text-emerald-700">
+                            Cocok
+                        </p>
+                    </div>
+                    <div
+                        class="rounded-xl border border-amber-200 bg-amber-50 p-2.5"
+                    >
+                        <p
+                            class="text-lg font-bold text-amber-800 tabular-nums"
+                        >
+                            {{ liveSalahLokasiCodes.length }}
+                        </p>
+                        <p class="text-[11px] font-semibold text-amber-700">
+                            Salah Lokasi
+                        </p>
+                    </div>
+                    <div
+                        class="rounded-xl border border-rose-200 bg-rose-50 p-2.5"
+                    >
+                        <p class="text-lg font-bold text-rose-800 tabular-nums">
+                            {{ liveBelumTerpindaiCount }}
+                        </p>
+                        <p class="text-[11px] font-semibold text-rose-700">
+                            Akan Hilang
+                        </p>
+                    </div>
+                </div>
+
                 <div
                     v-if="liveBelumTerpindaiCount > 0"
-                    class="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"
+                    class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
                 >
-                    <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+                    <AlertTriangle
+                        class="mt-0.5 size-4 shrink-0 text-amber-600"
+                    />
                     <span>
-                        Pastikan seluruh rak di {{ opname.lokasi_gudang }} sudah
-                        dipindai sebelum menutup sesi.
+                        Sebanyak
+                        <strong>{{ liveBelumTerpindaiCount }} unit</strong>
+                        yang belum terpindai (selain unit dipinjam) akan
+                        otomatis ditandai sebagai <strong>Hilang</strong>.
                     </span>
                 </div>
-                <DialogFooter>
+
+                <DialogFooter class="gap-2">
                     <Button
                         variant="outline"
+                        class="min-h-[44px]"
                         @click="isFinalizeDialogOpen = false"
                     >
                         Batal
                     </Button>
                     <Button
+                        class="min-h-[44px] bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
                         :disabled="finalizeForm.processing"
                         @click="handleFinalize"
                     >

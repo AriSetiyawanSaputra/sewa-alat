@@ -21,9 +21,16 @@ export type Auth = {
     user: User;
 };
 
+export type ReceiptFlash = {
+    id_penyewaan: number;
+    kode_transaksi: string;
+    type: 'serah_terima' | 'pengembalian';
+};
+
 export type FlashMessages = {
     success?: string | null;
     error?: string | null;
+    receipt_penyewaan?: ReceiptFlash | null;
 };
 
 export type Passkey = {

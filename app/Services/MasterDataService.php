@@ -5,8 +5,11 @@ namespace App\Services;
 use App\Models\Barang;
 use App\Models\Kategori;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MasterDataService
 {
@@ -137,39 +140,18 @@ class MasterDataService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function createBarang(array $data): Barang
+    public function createBarang(array $data, ?UploadedFile $foto = null): Barang
     {
         $isUnitTracked = in_array($data['tipe_pelabelan'], ['unit', 'bendera'], true);
+        $storedPhotoPath = null;
 
-        return Barang::query()->create([
-            'id_kategori' => (int) $data['id_kategori'],
-            'nama_barang' => trim((string) $data['nama_barang']),
-            'barcode_pabrik' => $this->nullIfBlank($data['barcode_pabrik'] ?? null),
-            'merk_model' => $this->nullIfBlank($data['merk_model'] ?? null),
-            'tipe_pelabelan' => $data['tipe_pelabelan'],
-            'tarif_sewa_harian' => $data['tarif_sewa_harian'],
-            'denda_per_hari' => $data['denda_per_hari'],
-            'stok_total' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_total'] ?? 0)),
-            'stok_tersedia' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_tersedia'] ?? 0)),
-            'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? null),
-        ]);
-    }
+        if ($foto !== null) {
+            $path = $foto->store('barang', 'public');
+            $storedPhotoPath = is_string($path) ? $path : null;
+        }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    public function updateBarang(Barang $barang, array $data): Barang
-    {
-        return DB::transaction(function () use ($barang, $data): Barang {
-            /** @var Barang $lockedBarang */
-            $lockedBarang = Barang::query()
-                ->where('id_barang', $barang->id_barang)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $isUnitTracked = in_array($data['tipe_pelabelan'], ['unit', 'bendera'], true);
-
-            $lockedBarang->update([
+        try {
+            return Barang::query()->create([
                 'id_kategori' => (int) $data['id_kategori'],
                 'nama_barang' => trim((string) $data['nama_barang']),
                 'barcode_pabrik' => $this->nullIfBlank($data['barcode_pabrik'] ?? null),
@@ -177,17 +159,84 @@ class MasterDataService
                 'tipe_pelabelan' => $data['tipe_pelabelan'],
                 'tarif_sewa_harian' => $data['tarif_sewa_harian'],
                 'denda_per_hari' => $data['denda_per_hari'],
-                'stok_total' => $isUnitTracked ? $lockedBarang->stok_total : max(0, (int) ($data['stok_total'] ?? 0)),
-                'stok_tersedia' => $isUnitTracked ? $lockedBarang->stok_tersedia : max(0, (int) ($data['stok_tersedia'] ?? 0)),
+                'stok_total' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_total'] ?? 0)),
+                'stok_tersedia' => $isUnitTracked ? 0 : max(0, (int) ($data['stok_tersedia'] ?? 0)),
                 'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? null),
+                'foto' => $storedPhotoPath,
             ]);
-
-            if ($isUnitTracked) {
-                $this->unitBarangService->syncBarangStock($lockedBarang);
+        } catch (Throwable $e) {
+            if ($storedPhotoPath !== null) {
+                Storage::disk('public')->delete($storedPhotoPath);
             }
 
-            return $lockedBarang->refresh();
-        });
+            throw $e;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function updateBarang(Barang $barang, array $data, ?UploadedFile $foto = null, bool $hapusFoto = false): Barang
+    {
+        $newPhotoPath = null;
+
+        if ($foto !== null) {
+            $path = $foto->store('barang', 'public');
+            $newPhotoPath = is_string($path) ? $path : null;
+        }
+
+        $oldPhotoPath = $barang->foto;
+
+        try {
+            $updated = DB::transaction(function () use ($barang, $data, $newPhotoPath, $hapusFoto): Barang {
+                /** @var Barang $lockedBarang */
+                $lockedBarang = Barang::query()
+                    ->where('id_barang', $barang->id_barang)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $isUnitTracked = in_array($data['tipe_pelabelan'], ['unit', 'bendera'], true);
+
+                $finalFoto = $lockedBarang->foto;
+                if ($newPhotoPath !== null) {
+                    $finalFoto = $newPhotoPath;
+                } elseif ($hapusFoto) {
+                    $finalFoto = null;
+                }
+
+                $lockedBarang->update([
+                    'id_kategori' => (int) $data['id_kategori'],
+                    'nama_barang' => trim((string) $data['nama_barang']),
+                    'barcode_pabrik' => $this->nullIfBlank($data['barcode_pabrik'] ?? null),
+                    'merk_model' => $this->nullIfBlank($data['merk_model'] ?? null),
+                    'tipe_pelabelan' => $data['tipe_pelabelan'],
+                    'tarif_sewa_harian' => $data['tarif_sewa_harian'],
+                    'denda_per_hari' => $data['denda_per_hari'],
+                    'stok_total' => $isUnitTracked ? $lockedBarang->stok_total : max(0, (int) ($data['stok_total'] ?? 0)),
+                    'stok_tersedia' => $isUnitTracked ? $lockedBarang->stok_tersedia : max(0, (int) ($data['stok_tersedia'] ?? 0)),
+                    'deskripsi' => $this->nullIfBlank($data['deskripsi'] ?? null),
+                    'foto' => $finalFoto,
+                ]);
+
+                if ($isUnitTracked) {
+                    $this->unitBarangService->syncBarangStock($lockedBarang);
+                }
+
+                return $lockedBarang->refresh();
+            });
+
+            if ($oldPhotoPath !== null && ($newPhotoPath !== null || $hapusFoto)) {
+                Storage::disk('public')->delete($oldPhotoPath);
+            }
+
+            return $updated;
+        } catch (Throwable $e) {
+            if ($newPhotoPath !== null) {
+                Storage::disk('public')->delete($newPhotoPath);
+            }
+
+            throw $e;
+        }
     }
 
     public function deleteBarang(Barang $barang): void
@@ -204,7 +253,13 @@ class MasterDataService
             ]);
         }
 
+        $oldPhotoPath = $barang->foto;
+
         $barang->delete();
+
+        if ($oldPhotoPath !== null) {
+            Storage::disk('public')->delete($oldPhotoPath);
+        }
     }
 
     private function nullIfBlank(mixed $value): ?string

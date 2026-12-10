@@ -2,6 +2,7 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import {
     Calendar,
+    CheckCircle2,
     ChevronRight,
     ClipboardCheck,
     FileText,
@@ -12,15 +13,9 @@ import InputError from '@/components/InputError.vue';
 import PaginationLinks, {
     type PaginationLink,
 } from '@/components/PaginationLinks.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { pdf, show, store } from '@/routes/petugas/stock-opname';
@@ -80,186 +75,212 @@ function startOpname(): void {
 
     <div class="flex flex-col gap-4">
         <!-- Start New Session Card -->
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="text-base">
-                    Mulai Sesi Stock Opname Baru
-                </CardTitle>
-                <CardDescription class="text-xs">
+        <section
+            class="space-y-4 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <div>
+                <h1 class="text-base font-bold text-slate-900">
+                    Mulai Sesi Stock Opname
+                </h1>
+                <p class="mt-0.5 text-xs text-slate-500">
                     Pilih lokasi gudang target untuk mulai memindai seluruh unit
-                    fisik yang ada di lokasi tersebut.
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="p-4 pt-2">
-                <form @submit.prevent="startOpname" class="space-y-3">
-                    <div class="grid gap-1.5">
-                        <Label for="opname-lokasi" class="text-xs">
-                            Lokasi Gudang Target
-                        </Label>
-                        <select
-                            v-if="lokasiOptions.length > 0"
-                            id="opname-lokasi"
-                            v-model="form.lokasi_gudang"
-                            required
-                            class="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-                        >
-                            <option
-                                v-for="lok in lokasiOptions"
-                                :key="lok.lokasi_gudang"
-                                :value="lok.lokasi_gudang"
-                            >
-                                {{ lok.lokasi_gudang }} ({{
-                                    lok.expected_gudang
-                                }}
-                                unit di gudang / {{ lok.total_unit }} total)
-                            </option>
-                        </select>
-                        <Input
-                            v-else
-                            id="opname-lokasi"
-                            v-model="form.lokasi_gudang"
-                            placeholder="Contoh: Gudang Utama"
-                            required
-                        />
-                        <InputError :message="form.errors.lokasi_gudang" />
-                    </div>
+                    fisik secara massal.
+                </p>
+            </div>
 
-                    <div class="grid gap-1.5">
-                        <Label for="opname-catatan" class="text-xs">
-                            Catatan Awal (Opsional)
-                        </Label>
-                        <Input
-                            id="opname-catatan"
-                            v-model="form.catatan"
-                            placeholder="Contoh: Audit rutin bulanan Rak A - C"
-                        />
-                        <InputError :message="form.errors.catatan" />
-                    </div>
-
-                    <Button
-                        type="submit"
-                        class="h-11 w-full font-semibold"
-                        :disabled="form.processing"
+            <form @submit.prevent="startOpname" class="space-y-4">
+                <div class="grid gap-2">
+                    <Label
+                        for="opname-lokasi"
+                        class="text-xs font-semibold text-slate-700"
                     >
-                        <Play class="size-4" />
-                        {{
-                            form.processing
-                                ? 'Membuat Sesi...'
-                                : 'Mulai Sesi Opname'
-                        }}
-                    </Button>
-                </form>
-            </CardContent>
-        </Card>
+                        Lokasi Gudang Target
+                    </Label>
+
+                    <!-- Thumb-Friendly Warehouse Selector Cards -->
+                    <div
+                        v-if="lokasiOptions.length > 0"
+                        class="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                    >
+                        <button
+                            v-for="lok in lokasiOptions"
+                            :key="lok.lokasi_gudang"
+                            type="button"
+                            class="flex min-h-[56px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all"
+                            :class="
+                                form.lokasi_gudang === lok.lokasi_gudang
+                                    ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20'
+                                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                            "
+                            @click="form.lokasi_gudang = lok.lokasi_gudang"
+                        >
+                            <div class="min-w-0">
+                                <p
+                                    class="flex items-center gap-1.5 truncate text-sm font-bold text-slate-900"
+                                >
+                                    <MapPin
+                                        class="size-3.5 shrink-0"
+                                        :class="
+                                            form.lokasi_gudang ===
+                                            lok.lokasi_gudang
+                                                ? 'text-blue-600'
+                                                : 'text-slate-400'
+                                        "
+                                    />
+                                    <span class="truncate">{{
+                                        lok.lokasi_gudang
+                                    }}</span>
+                                </p>
+                                <p
+                                    class="mt-0.5 text-[11px] text-slate-500 tabular-nums"
+                                >
+                                    {{ lok.expected_gudang }} di gudang ·
+                                    {{ lok.total_unit }} total unit
+                                </p>
+                            </div>
+                            <CheckCircle2
+                                v-if="form.lokasi_gudang === lok.lokasi_gudang"
+                                class="size-4 shrink-0 text-blue-600"
+                            />
+                        </button>
+                    </div>
+                    <Input
+                        v-else
+                        id="opname-lokasi"
+                        v-model="form.lokasi_gudang"
+                        placeholder="Contoh: Gudang Utama"
+                        class="min-h-[44px]"
+                        required
+                    />
+                    <InputError :message="form.errors.lokasi_gudang" />
+                </div>
+
+                <div class="grid gap-1.5">
+                    <Label
+                        for="opname-catatan"
+                        class="text-xs font-semibold text-slate-700"
+                    >
+                        Catatan Awal (Opsional)
+                    </Label>
+                    <Input
+                        id="opname-catatan"
+                        v-model="form.catatan"
+                        placeholder="Contoh: Audit rutin bulanan Rak A – C"
+                        class="min-h-[44px] border-slate-200 bg-slate-50/70 focus-visible:bg-white"
+                    />
+                    <InputError :message="form.errors.catatan" />
+                </div>
+
+                <Button
+                    type="submit"
+                    class="min-h-[48px] w-full rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700 active:scale-[0.99]"
+                    :disabled="form.processing"
+                >
+                    <Play class="size-4" />
+                    {{
+                        form.processing
+                            ? 'Membuat Sesi...'
+                            : 'Mulai Sesi Opname'
+                    }}
+                </Button>
+            </form>
+        </section>
 
         <!-- Sessions List -->
-        <div class="space-y-2.5">
+        <section class="space-y-2.5">
             <h2
-                class="text-xs font-semibold tracking-wider text-muted-foreground uppercase"
+                class="px-0.5 text-xs font-semibold tracking-wider text-slate-500 uppercase tabular-nums"
             >
-                Riwayat & Sesi Berjalan ({{ sessions.total }})
+                Riwayat &amp; Sesi Berjalan ({{ sessions.total }})
             </h2>
 
-            <Card v-for="session in sessions.data" :key="session.id_opname">
-                <CardContent class="p-4">
-                    <div class="flex items-start justify-between gap-2">
-                        <Link
-                            :href="show(session.id_opname)"
-                            class="min-w-0 flex-1 space-y-1.5"
-                        >
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span class="font-mono text-xs font-bold">
-                                    OPN-#{{ session.id_opname }}
-                                </span>
-                                <Badge
-                                    :variant="
-                                        session.status === 'berjalan'
-                                            ? 'default'
-                                            : 'secondary'
-                                    "
-                                    class="text-[10px] capitalize"
-                                >
-                                    {{ session.status }}
-                                </Badge>
-                            </div>
+            <div
+                v-for="session in sessions.data"
+                :key="session.id_opname"
+                class="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition-colors hover:border-blue-300"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <Link
+                        :href="show(session.id_opname)"
+                        class="min-w-0 flex-1 space-y-2"
+                    >
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <AssetCodeTag :code="`OPN-#${session.id_opname}`" />
+                            <StatusBadge :status="session.status" />
+                        </div>
+
+                        <div>
                             <p
-                                class="flex items-center gap-1 text-sm font-semibold"
+                                class="flex items-center gap-1.5 text-sm font-bold text-slate-900"
                             >
-                                <MapPin
-                                    class="size-3.5 text-muted-foreground"
-                                />
+                                <MapPin class="size-3.5 text-blue-600" />
                                 {{ session.lokasi_gudang }}
                             </p>
                             <p
-                                class="flex items-center gap-1 text-xs text-muted-foreground"
+                                class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 tabular-nums"
                             >
-                                <Calendar class="size-3.5" />
+                                <Calendar class="size-3.5 text-slate-400" />
                                 {{ formatTanggal(session.tgl_opname) }} ·
                                 {{ session.petugas?.name ?? '-' }}
                             </p>
-                            <div
-                                class="flex flex-wrap gap-1.5 pt-1 text-[11px]"
-                            >
-                                <Badge
-                                    variant="secondary"
-                                    class="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                >
-                                    Cocok: {{ session.cocok_count }}
-                                </Badge>
-                                <Badge
-                                    variant="secondary"
-                                    class="bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                >
-                                    Salah Lokasi:
-                                    {{ session.salah_lokasi_count }}
-                                </Badge>
-                                <Badge
-                                    variant="secondary"
-                                    class="bg-destructive/15 text-destructive"
-                                >
-                                    Hilang: {{ session.hilang_count }}
-                                </Badge>
-                            </div>
-                        </Link>
-
-                        <div class="flex shrink-0 flex-col items-end gap-2">
-                            <Link :href="show(session.id_opname)">
-                                <ChevronRight
-                                    class="size-4 text-muted-foreground"
-                                />
-                            </Link>
-                            <Button
-                                v-if="session.status === 'selesai'"
-                                as-child
-                                variant="outline"
-                                size="sm"
-                                class="h-7 px-2 text-[11px]"
-                            >
-                                <a
-                                    :href="pdf.url(session.id_opname)"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <FileText class="size-3.5" />
-                                    PDF
-                                </a>
-                            </Button>
                         </div>
-                    </div>
-                </CardContent>
-            </Card>
 
-            <Card v-if="sessions.data.length === 0">
-                <CardContent
-                    class="flex flex-col items-center gap-2 py-8 text-center"
-                >
-                    <ClipboardCheck class="size-8 text-muted-foreground" />
-                    <p class="text-sm font-medium">
-                        Belum ada sesi stock opname
-                    </p>
-                </CardContent>
-            </Card>
-        </div>
+                        <div class="flex flex-wrap gap-1.5 pt-0.5">
+                            <StatusBadge
+                                status="cocok"
+                                :label="`Cocok: ${session.cocok_count}`"
+                                :show-dot="false"
+                            />
+                            <StatusBadge
+                                status="rusak_ringan"
+                                :label="`Salah Lokasi: ${session.salah_lokasi_count}`"
+                                :show-dot="false"
+                            />
+                            <StatusBadge
+                                status="hilang"
+                                :label="`Hilang: ${session.hilang_count}`"
+                                :show-dot="false"
+                            />
+                        </div>
+                    </Link>
+
+                    <div class="flex shrink-0 flex-col items-end gap-2">
+                        <Link
+                            :href="show(session.id_opname)"
+                            class="flex size-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                            <ChevronRight class="size-4" />
+                        </Link>
+                        <Button
+                            v-if="session.status === 'selesai'"
+                            as-child
+                            variant="outline"
+                            size="sm"
+                            class="min-h-[36px] rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                            <a
+                                :href="pdf.url(session.id_opname)"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <FileText class="size-3.5" />
+                                PDF
+                            </a>
+                        </Button>
+                    </div>
+                </div>
+            </div>
+
+            <div
+                v-if="sessions.data.length === 0"
+                class="flex flex-col items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-2xs"
+            >
+                <ClipboardCheck class="size-9 text-slate-300" />
+                <p class="text-sm font-semibold text-slate-900">
+                    Belum ada sesi stock opname
+                </p>
+            </div>
+        </section>
 
         <PaginationLinks
             :links="sessions.links"

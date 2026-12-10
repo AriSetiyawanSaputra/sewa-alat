@@ -1,23 +1,20 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import {
+    Boxes,
+    ChevronRight,
     ClipboardCheck,
     ClipboardList,
+    Clock,
+    FileText,
     MapPin,
     PackageCheck,
     QrCode,
     Wrench,
 } from '@lucide/vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import { index as antreanIndex } from '@/routes/petugas/antrean';
+import { index as laporanIndex } from '@/routes/petugas/laporan';
 import { index as pengembalianIndex } from '@/routes/petugas/pengembalian';
 import { index as scannerIndex } from '@/routes/petugas/scanner';
 import { index as stockOpnameIndex } from '@/routes/petugas/stock-opname';
@@ -52,183 +49,276 @@ defineOptions({
     <Head title="Dashboard Petugas" />
 
     <div class="flex flex-col gap-4">
-        <!-- Primary Mobile CTA Banner -->
-        <Card class="border-primary/20 bg-primary text-primary-foreground">
-            <CardContent class="flex items-center justify-between gap-4 p-4">
-                <div class="space-y-1">
-                    <p class="text-xs font-medium opacity-90">
+        <!-- Primary Mobile-First Quick Scan CTA Banner -->
+        <section
+            class="overflow-hidden rounded-2xl bg-gradient-to-r from-blue-600 to-blue-700 p-5 text-white shadow-sm"
+        >
+            <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0 space-y-1">
+                    <p
+                        class="text-[11px] font-semibold tracking-wider text-blue-100 uppercase"
+                    >
                         Operasional Lapangan
                     </p>
                     <h1 class="text-lg leading-tight font-bold">
                         Pindai QR Unit Instan
                     </h1>
-                    <p class="text-xs opacity-85">
-                        Cek status unit, serah terima, atau pengembalian alat
-                        langsung dari kamera HP.
+                    <p class="text-xs leading-relaxed text-blue-50/90">
+                        Cek status unit, proses serah terima, atau pengembalian
+                        alat langsung satu tangan.
                     </p>
                 </div>
                 <Button
                     as-child
-                    variant="secondary"
-                    size="lg"
-                    class="shrink-0 font-semibold"
+                    class="min-h-[48px] shrink-0 rounded-xl bg-white px-4 font-bold text-blue-700 shadow-sm hover:bg-blue-50 active:scale-95"
                 >
                     <Link :href="scannerIndex()">
                         <QrCode class="size-5" />
                         Scan
                     </Link>
                 </Button>
-            </CardContent>
-        </Card>
+            </div>
+        </section>
 
         <!-- Compact 2x2 Operational KPIs -->
-        <div class="grid grid-cols-2 gap-3">
-            <Card>
-                <CardHeader class="p-4 pb-1">
-                    <CardDescription class="text-xs">
+        <section class="grid grid-cols-2 gap-3">
+            <div
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-xs font-medium text-slate-500">
                         Antrean Menunggu
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="p-4 pt-0">
-                    <div class="text-2xl font-bold">
-                        {{ stats.antreanMenunggu }}
-                    </div>
-                    <p class="text-xs text-muted-foreground">
-                        Perlu verifikasi
                     </p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader class="p-4 pb-1">
-                    <CardDescription class="text-xs">
-                        Sedang Disewa
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="p-4 pt-0">
-                    <div class="text-2xl font-bold">
-                        {{ stats.sedangDisewa }}
-                    </div>
-                    <p class="text-xs text-muted-foreground">Transaksi aktif</p>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader class="p-4 pb-1">
-                    <CardDescription class="text-xs">
-                        Unit Tersedia
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="p-4 pt-0">
-                    <div
-                        class="text-2xl font-bold text-emerald-600 dark:text-emerald-400"
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600"
                     >
-                        {{ stats.unitTersedia }}
-                    </div>
-                    <p class="text-xs text-muted-foreground">
-                        {{ stats.unitDipinjam }} dipinjam
-                    </p>
-                </CardContent>
-            </Card>
+                        <Clock class="size-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums"
+                >
+                    {{ stats.antreanMenunggu }}
+                </p>
+                <p class="mt-0.5 text-[11px] text-slate-500">
+                    Perlu verifikasi
+                </p>
+            </div>
 
-            <Card>
-                <CardHeader class="p-4 pb-1">
-                    <CardDescription class="text-xs">
-                        Unit Rusak / Opname
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="p-4 pt-0">
-                    <div class="flex items-center gap-1.5 text-2xl font-bold">
-                        <Wrench class="size-4 text-amber-500" />
-                        <span>{{ stats.unitRusak }}</span>
-                    </div>
-                    <p class="text-xs text-muted-foreground">
-                        {{ stats.opnameBerjalan }} sesi opname aktif
+            <div
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-xs font-medium text-slate-500">
+                        Sedang Disewa
                     </p>
-                </CardContent>
-            </Card>
-        </div>
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"
+                    >
+                        <ClipboardList class="size-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums"
+                >
+                    {{ stats.sedangDisewa }}
+                </p>
+                <p class="mt-0.5 text-[11px] text-slate-500">Transaksi aktif</p>
+            </div>
 
-        <!-- Touch-Friendly Action Tiles -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-xs font-medium text-slate-500">
+                        Unit Tersedia
+                    </p>
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"
+                    >
+                        <Boxes class="size-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 text-2xl font-bold tracking-tight text-emerald-700 tabular-nums"
+                >
+                    {{ stats.unitTersedia }}
+                </p>
+                <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                    {{ stats.unitDipinjam }} dipinjam
+                </p>
+            </div>
+
+            <div
+                class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <p class="text-xs font-medium text-slate-500">
+                        Rusak / Opname
+                    </p>
+                    <span
+                        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600"
+                    >
+                        <Wrench class="size-4" />
+                    </span>
+                </div>
+                <p
+                    class="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums"
+                >
+                    {{ stats.unitRusak }}
+                </p>
+                <p class="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                    {{ stats.opnameBerjalan }} sesi opname aktif
+                </p>
+            </div>
+        </section>
+
+        <!-- Thumb-Friendly Action Menu Tiles -->
+        <section class="flex flex-col gap-2.5">
+            <h2
+                class="px-0.5 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+            >
+                Tugas Operasional
+            </h2>
+
             <Link
                 :href="antreanIndex()"
-                class="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-accent"
+                class="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs transition-colors hover:border-blue-300 active:scale-[0.99]"
             >
-                <div
-                    class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                >
-                    <ClipboardList class="size-5" />
+                <div class="flex min-w-0 items-center gap-3.5">
+                    <div
+                        class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600"
+                    >
+                        <ClipboardList class="size-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-slate-900">
+                            Antrean &amp; Serah Terima
+                        </p>
+                        <p class="truncate text-xs text-slate-500">
+                            Verifikasi pengajuan &amp; scan unit keluar
+                        </p>
+                    </div>
                 </div>
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold">Antrean & Serah Terima</p>
-                    <p class="text-xs text-muted-foreground">
-                        Verifikasi & scan keluar
-                    </p>
+                <div class="flex shrink-0 items-center gap-2">
+                    <span
+                        v-if="stats.antreanMenunggu > 0"
+                        class="inline-flex min-w-6 items-center justify-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 tabular-nums"
+                    >
+                        {{ stats.antreanMenunggu }}
+                    </span>
+                    <ChevronRight class="size-4 text-slate-400" />
                 </div>
             </Link>
 
             <Link
                 :href="pengembalianIndex()"
-                class="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-accent"
+                class="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs transition-colors hover:border-blue-300 active:scale-[0.99]"
             >
-                <div
-                    class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                >
-                    <PackageCheck class="size-5" />
+                <div class="flex min-w-0 items-center gap-3.5">
+                    <div
+                        class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"
+                    >
+                        <PackageCheck class="size-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-slate-900">
+                            Pengembalian Alat
+                        </p>
+                        <p class="truncate text-xs text-slate-500">
+                            Scan kembali, cek kondisi fisik &amp; hitung denda
+                        </p>
+                    </div>
                 </div>
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold">Pengembalian Alat</p>
-                    <p class="text-xs text-muted-foreground">
-                        Cek kondisi & hitung denda
-                    </p>
+                <div class="flex shrink-0 items-center gap-2">
+                    <span
+                        v-if="stats.sedangDisewa > 0"
+                        class="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800 tabular-nums"
+                    >
+                        {{ stats.sedangDisewa }}
+                    </span>
+                    <ChevronRight class="size-4 text-slate-400" />
                 </div>
             </Link>
 
             <Link
                 :href="stockOpnameIndex()"
-                class="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-accent"
+                class="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs transition-colors hover:border-blue-300 active:scale-[0.99]"
             >
-                <div
-                    class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400"
-                >
-                    <ClipboardCheck class="size-5" />
+                <div class="flex min-w-0 items-center gap-3.5">
+                    <div
+                        class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600"
+                    >
+                        <ClipboardCheck class="size-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-slate-900">
+                            Stock Opname Gudang
+                        </p>
+                        <p class="truncate text-xs text-slate-500">
+                            Audit massal per gudang (aman offline localStorage)
+                        </p>
+                    </div>
                 </div>
-                <div class="min-w-0">
-                    <p class="text-sm font-semibold">Stock Opname</p>
-                    <p class="text-xs text-muted-foreground">
-                        Audit fisik per gudang
-                    </p>
-                </div>
+                <ChevronRight class="size-4 shrink-0 text-slate-400" />
             </Link>
-        </div>
+
+            <Link
+                :href="laporanIndex()"
+                class="flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs transition-colors hover:border-blue-300 active:scale-[0.99]"
+            >
+                <div class="flex min-w-0 items-center gap-3.5">
+                    <div
+                        class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"
+                    >
+                        <FileText class="size-5" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold text-slate-900">
+                            Laporan &amp; Cetak Struk
+                        </p>
+                        <p class="truncate text-xs text-slate-500">
+                            Riwayat transaksi, struk 80mm / A5, &amp; ekspor PDF
+                        </p>
+                    </div>
+                </div>
+                <ChevronRight class="size-4 shrink-0 text-slate-400" />
+            </Link>
+        </section>
 
         <!-- Warehouse Summary -->
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <CardTitle class="flex items-center gap-2 text-base">
-                    <MapPin class="size-4 text-muted-foreground" />
+        <section
+            class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+            <div class="mb-3 flex items-center gap-2">
+                <MapPin class="size-4 text-blue-600" />
+                <h2 class="text-sm font-bold text-slate-900">
                     Sebaran Lokasi Gudang
-                </CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-2 p-4 pt-1">
+                </h2>
+            </div>
+
+            <div class="flex flex-col gap-2">
                 <div
                     v-for="gudang in lokasiGudang"
                     :key="gudang.lokasi_gudang"
-                    class="flex items-center justify-between rounded-lg border px-3 py-2 text-sm"
+                    class="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-sm"
                 >
-                    <span class="font-medium">{{ gudang.lokasi_gudang }}</span>
-                    <Badge variant="secondary">
+                    <span class="font-medium text-slate-800">
+                        {{ gudang.lokasi_gudang }}
+                    </span>
+                    <span
+                        class="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 tabular-nums shadow-2xs ring-1 ring-slate-200"
+                    >
                         {{ gudang.total_unit }} unit
-                    </Badge>
+                    </span>
                 </div>
                 <p
                     v-if="lokasiGudang.length === 0"
-                    class="text-xs text-muted-foreground"
+                    class="py-2 text-center text-xs text-slate-500"
                 >
                     Belum ada unit fisik terdaftar di gudang.
                 </p>
-            </CardContent>
-        </Card>
+            </div>
+        </section>
     </div>
 </template>

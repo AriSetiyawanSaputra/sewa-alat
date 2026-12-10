@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import {
+    AlertCircle,
     Camera,
     CameraOff,
+    CheckCircle2,
     Flashlight,
     Keyboard,
     Plus,
     RefreshCw,
 } from '@lucide/vue';
 import { Html5Qrcode } from 'html5-qrcode';
-import { onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -18,12 +20,16 @@ const props = withDefaults(
         manualPlaceholder?: string;
         manualButtonLabel?: string;
         disabled?: boolean;
+        feedbackStatus?: 'idle' | 'success' | 'error';
+        feedbackMessage?: string | null;
     }>(),
     {
         autoStart: false,
         manualPlaceholder: 'Ketik kode aset manual (mis. CAM-0001)',
         manualButtonLabel: 'Tambah',
         disabled: false,
+        feedbackStatus: 'idle',
+        feedbackMessage: null,
     },
 );
 
@@ -40,10 +46,32 @@ const facingMode = ref<'environment' | 'user'>('environment');
 const torchEnabled = ref(false);
 const torchSupported = ref(false);
 const manualCode = ref('');
+const internalFlash = ref<'idle' | 'success' | 'error'>('idle');
+const lastCapturedCode = ref<string | null>(null);
 
 let html5QrCode: Html5Qrcode | null = null;
 let lastScannedCode = '';
 let lastScannedAt = 0;
+let flashTimer: number | null = null;
+
+function triggerVisualFlash(type: 'success' | 'error'): void {
+    internalFlash.value = type;
+    if (flashTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(flashTimer);
+    }
+    if (typeof window !== 'undefined') {
+        flashTimer = window.setTimeout(() => {
+            internalFlash.value = 'idle';
+        }, 1800);
+    }
+}
+
+const activeFeedback = computed<'idle' | 'success' | 'error'>(() => {
+    if (props.feedbackStatus !== 'idle') {
+        return props.feedbackStatus;
+    }
+    return internalFlash.value;
+});
 
 function playBeep(frequency: number, durationMs: number, count = 1): void {
     if (typeof window === 'undefined') {
@@ -94,6 +122,7 @@ function playBeep(frequency: number, durationMs: number, count = 1): void {
 }
 
 function playSuccessFeedback(): void {
+    triggerVisualFlash('success');
     playBeep(880, 120, 1);
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate(100);
@@ -101,6 +130,7 @@ function playSuccessFeedback(): void {
 }
 
 function playErrorFeedback(): void {
+    triggerVisualFlash('error');
     playBeep(240, 140, 2);
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         navigator.vibrate([100, 60, 100]);
@@ -170,6 +200,7 @@ async function startScanner(): Promise<void> {
 
                 lastScannedCode = normalized;
                 lastScannedAt = now;
+                lastCapturedCode.value = normalized;
                 playSuccessFeedback();
                 emit('scan', normalized);
             },
@@ -230,6 +261,7 @@ function submitManual(): void {
         return;
     }
 
+    lastCapturedCode.value = normalized;
     playSuccessFeedback();
     emit('scan', normalized);
     manualCode.value = '';
@@ -242,6 +274,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    if (flashTimer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(flashTimer);
+    }
     void stopScanner();
 });
 
@@ -259,31 +294,73 @@ defineExpose({
 
 <template>
     <div class="flex flex-col gap-3">
-        <!-- Camera Viewfinder -->
+        <!-- Modern Camera Viewfinder Frame (intentionally dark for comfortable QR scanning) -->
         <div
-            class="relative overflow-hidden rounded-xl border bg-slate-950 text-white"
+            class="relative overflow-hidden rounded-2xl border-2 bg-slate-900 text-white shadow-xs transition-colors"
+            :class="
+                activeFeedback === 'success'
+                    ? 'border-emerald-400 ring-4 ring-emerald-500/20'
+                    : activeFeedback === 'error'
+                      ? 'border-rose-400 ring-4 ring-rose-500/20'
+                      : 'border-slate-200'
+            "
         >
-            <div :id="scannerElementId" class="min-h-56 w-full" />
+            <div :id="scannerElementId" class="min-h-60 w-full" />
 
+            <!-- Active Camera Status Pill & Blue Corner Guides -->
+            <template v-if="isRunning">
+                <div
+                    class="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-blue-200 backdrop-blur"
+                >
+                    <span
+                        class="size-2 animate-pulse rounded-full bg-emerald-400"
+                    />
+                    <span>Kamera Aktif</span>
+                </div>
+
+                <!-- Viewfinder Corner Accents -->
+                <div
+                    class="pointer-events-none absolute inset-0 flex items-center justify-center"
+                >
+                    <div class="relative size-48">
+                        <span
+                            class="absolute top-0 left-0 h-6 w-6 rounded-tl-lg border-t-4 border-l-4 border-blue-400"
+                        />
+                        <span
+                            class="absolute top-0 right-0 h-6 w-6 rounded-tr-lg border-t-4 border-r-4 border-blue-400"
+                        />
+                        <span
+                            class="absolute bottom-0 left-0 h-6 w-6 rounded-bl-lg border-b-4 border-l-4 border-blue-400"
+                        />
+                        <span
+                            class="absolute right-0 bottom-0 h-6 w-6 rounded-br-lg border-r-4 border-b-4 border-blue-400"
+                        />
+                    </div>
+                </div>
+            </template>
+
+            <!-- Idle Camera Overlay -->
             <div
                 v-if="!isRunning && !isStarting"
-                class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950/90 p-6 text-center"
+                class="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-slate-900/95 p-6 text-center"
             >
                 <div
-                    class="flex size-12 items-center justify-center rounded-full bg-white/10"
+                    class="flex size-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400 ring-1 ring-blue-400/30"
                 >
-                    <Camera class="size-6 text-white" />
+                    <Camera class="size-7" />
                 </div>
                 <div class="space-y-1">
-                    <p class="text-sm font-semibold">Pemindai Kamera QR</p>
-                    <p class="max-w-xs text-xs text-slate-300">
-                        Aktifkan kamera untuk memindai stiker QR unit secara
-                        instan, atau ketik kode aset manual di bawah.
+                    <p class="text-sm font-bold tracking-tight text-white">
+                        Pemindai Kamera QR Aset
+                    </p>
+                    <p class="max-w-xs text-xs leading-relaxed text-slate-300">
+                        Aktifkan kamera untuk memindai stiker QR secara instan,
+                        atau ketik kode aset manual di bawah.
                     </p>
                 </div>
                 <Button
                     type="button"
-                    size="sm"
+                    class="min-h-[44px] rounded-xl bg-blue-600 px-5 font-semibold text-white hover:bg-blue-700"
                     :disabled="disabled"
                     @click="startScanner"
                 >
@@ -295,14 +372,18 @@ defineExpose({
             <!-- Floating Camera Controls -->
             <div
                 v-if="isRunning"
-                class="absolute right-3 bottom-3 flex items-center gap-2"
+                class="absolute right-3 bottom-3 z-10 flex items-center gap-2"
             >
                 <Button
                     v-if="torchSupported"
                     type="button"
                     size="icon"
-                    :variant="torchEnabled ? 'default' : 'secondary'"
-                    class="size-9 rounded-full shadow"
+                    class="size-11 rounded-full shadow-md"
+                    :class="
+                        torchEnabled
+                            ? 'bg-blue-600 text-white hover:bg-blue-700'
+                            : 'bg-slate-900/80 text-white hover:bg-slate-800'
+                    "
                     title="Toggle senter"
                     @click="toggleTorch"
                 >
@@ -311,8 +392,7 @@ defineExpose({
                 <Button
                     type="button"
                     size="icon"
-                    variant="secondary"
-                    class="size-9 rounded-full shadow"
+                    class="size-11 rounded-full bg-slate-900/80 text-white shadow-md hover:bg-slate-800"
                     title="Ganti kamera depan/belakang"
                     @click="switchCamera"
                 >
@@ -321,8 +401,7 @@ defineExpose({
                 <Button
                     type="button"
                     size="icon"
-                    variant="destructive"
-                    class="size-9 rounded-full shadow"
+                    class="size-11 rounded-full bg-rose-600 text-white shadow-md hover:bg-rose-700"
                     title="Matikan kamera"
                     @click="stopScanner"
                 >
@@ -331,34 +410,73 @@ defineExpose({
             </div>
         </div>
 
+        <!-- Visual Scan Feedback Banner -->
+        <div
+            v-if="activeFeedback === 'success'"
+            class="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700"
+        >
+            <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
+            <span>
+                {{
+                    feedbackMessage ||
+                    (lastCapturedCode
+                        ? `Kode ${lastCapturedCode} berhasil terbaca.`
+                        : 'QR Code berhasil dipindai.')
+                }}
+            </span>
+        </div>
+
+        <div
+            v-else-if="activeFeedback === 'error'"
+            class="flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"
+        >
+            <AlertCircle class="size-4 shrink-0 text-rose-600" />
+            <span>
+                {{
+                    feedbackMessage ||
+                    'Kode aset tidak valid atau tidak cocok dengan transaksi.'
+                }}
+            </span>
+        </div>
+
+        <!-- Camera Permission / Hardware Fallback Notice -->
         <p
             v-if="cameraError"
-            class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+            class="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-700"
         >
             {{ cameraError }}
         </p>
 
-        <!-- Mandatory Manual Input Fallback -->
+        <!-- Prominent Manual Asset Code Input Fallback -->
         <form
             @submit.prevent="submitManual"
-            class="flex items-center gap-2 rounded-xl border bg-card p-2.5"
+            class="rounded-xl border border-slate-200/80 bg-white p-2.5 shadow-sm"
         >
-            <Keyboard class="ml-1 size-4 shrink-0 text-muted-foreground" />
-            <Input
-                v-model="manualCode"
-                type="text"
-                :placeholder="manualPlaceholder"
-                :disabled="disabled"
-                class="h-9 flex-1 border-0 bg-transparent font-mono uppercase shadow-none focus-visible:ring-0"
-            />
-            <Button
-                type="submit"
-                size="sm"
-                :disabled="disabled || !manualCode.trim()"
-            >
-                <Plus class="size-4" />
-                {{ manualButtonLabel }}
-            </Button>
+            <div class="mb-1.5 flex items-center gap-1.5 px-1">
+                <Keyboard class="size-3.5 text-slate-400" />
+                <span
+                    class="text-[11px] font-semibold tracking-wide text-slate-500 uppercase"
+                >
+                    Input Manual Kode Aset (Fallback)
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <Input
+                    v-model="manualCode"
+                    type="text"
+                    :placeholder="manualPlaceholder"
+                    :disabled="disabled"
+                    class="min-h-[44px] flex-1 border-slate-300 bg-white font-mono text-sm font-semibold tracking-wider uppercase focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
+                />
+                <Button
+                    type="submit"
+                    class="min-h-[44px] shrink-0 rounded-lg bg-blue-600 px-4 font-semibold text-white hover:bg-blue-700 active:bg-blue-800"
+                    :disabled="disabled || !manualCode.trim()"
+                >
+                    <Plus class="size-4" />
+                    {{ manualButtonLabel }}
+                </Button>
+            </div>
         </form>
     </div>
 </template>

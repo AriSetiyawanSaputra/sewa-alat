@@ -1,29 +1,29 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import {
+    Boxes,
     Camera,
-    Image as ImageIcon,
+    Compass,
+    Headphones,
     Info,
+    Laptop,
     MapPin,
     Pencil,
     Plus,
     Search,
     Trash2,
+    UploadCloud,
+    Wrench,
+    ZoomIn,
 } from '@lucide/vue';
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import PaginationLinks, {
     type PaginationLink,
 } from '@/components/PaginationLinks.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -53,6 +53,7 @@ type BarangOption = {
     nama_barang: string;
     merk_model: string | null;
     tipe_pelabelan: string;
+    foto_url: string | null;
     kategori: KategoriBrief | null;
 };
 
@@ -72,6 +73,7 @@ type UnitRow = {
         nama_barang: string;
         merk_model: string | null;
         tipe_pelabelan: string;
+        foto_url: string | null;
         kategori: KategoriBrief | null;
     } | null;
     created_at: string | null;
@@ -236,8 +238,75 @@ function submitForm(): void {
 }
 
 const lightboxUnit = ref<UnitRow | null>(null);
+const lightboxImageError = ref(false);
+const failedThumbIds = ref<Record<number, boolean>>({});
 const deletingUnit = ref<UnitRow | null>(null);
 const isDeleting = ref(false);
+
+watch(lightboxUnit, () => {
+    lightboxImageError.value = false;
+});
+
+watch(
+    () => props.units.data,
+    () => {
+        failedThumbIds.value = {};
+    },
+);
+
+function categoryIcon(kodeKategori?: string | null) {
+    const code = (kodeKategori ?? '').toUpperCase();
+
+    if (code === 'CAM') {
+        return Camera;
+    }
+
+    if (code === 'AUD') {
+        return Headphones;
+    }
+
+    if (code === 'TLS') {
+        return Wrench;
+    }
+
+    if (code === 'OUT') {
+        return Compass;
+    }
+
+    if (code === 'IT') {
+        return Laptop;
+    }
+
+    return Boxes;
+}
+
+function resolveUnitPhotoUrl(unit: UnitRow | null): string | null {
+    if (!unit) {
+        return null;
+    }
+
+    return unit.foto_awal_url ?? unit.barang?.foto_url ?? null;
+}
+
+const fallbackCatalogPhotoUrl = computed<string | null>(() => {
+    if (editingUnit.value) {
+        return editingUnit.value.barang?.foto_url ?? null;
+    }
+
+    const selected = props.barangs.find(
+        (b) => Number(b.id_barang) === Number(form.id_barang),
+    );
+
+    return selected?.foto_url ?? null;
+});
+
+const displayedModalPhotoUrl = computed<string | null>(
+    () => previewPhotoUrl.value ?? fallbackCatalogPhotoUrl.value,
+);
+
+const isUsingCatalogFallbackInModal = computed<boolean>(
+    () => !previewPhotoUrl.value && Boolean(fallbackCatalogPhotoUrl.value),
+);
 
 function executeDelete(): void {
     if (!deletingUnit.value) {
@@ -253,284 +322,303 @@ function executeDelete(): void {
         },
     });
 }
-
-function statusBadgeClass(status: StatusUnit): string {
-    switch (status) {
-        case 'tersedia':
-            return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
-        case 'dipinjam':
-            return 'bg-blue-500/15 text-blue-700 dark:text-blue-300';
-        case 'rusak':
-            return 'bg-amber-500/15 text-amber-700 dark:text-amber-300';
-        case 'hilang':
-            return 'bg-destructive/15 text-destructive';
-    }
-}
 </script>
 
 <template>
     <Head title="Unit Fisik & Gudang" />
 
     <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+        <!-- Page Header -->
         <div
-            class="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+            class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
         >
             <div>
-                <h1 class="text-2xl font-bold tracking-tight">
-                    Manajemen Unit Fisik (Identitas Tiga Lapis)
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">
+                    Manajemen Unit Fisik
                 </h1>
-                <p class="text-sm text-muted-foreground">
-                    Daftarkan unit fisik dengan auto-generate kode aset
-                    monotonik, nomor seri, lokasi gudang/rak, dan foto uji baca.
+                <p class="mt-1 text-sm text-slate-500">
+                    Registrasi identitas tiga lapis: kode aset monotonik, nomor
+                    seri pabrikan, lokasi gudang/rak, dan foto dokumentasi awal.
                 </p>
             </div>
-            <Button @click="openCreateModal">
+            <Button
+                class="bg-blue-600 text-white hover:bg-blue-700"
+                @click="openCreateModal"
+            >
                 <Plus class="size-4" />
                 Registrasi Unit Baru
             </Button>
         </div>
 
-        <Card>
-            <CardHeader class="pb-4">
-                <CardTitle class="text-base">Daftar Unit Fisik</CardTitle>
-                <CardDescription>
-                    Setiap penambahan, perubahan status, atau penghapusan
-                    (SoftDelete) unit otomatis menyinkronkan stok tersedia
-                    barang.
-                </CardDescription>
-            </CardHeader>
-            <CardContent class="space-y-4">
-                <form
-                    @submit.prevent="applyFilters"
-                    class="grid gap-3 sm:grid-cols-2 lg:grid-cols-12"
-                >
-                    <div class="relative lg:col-span-3">
-                        <Search
-                            class="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
-                        />
-                        <Input
-                            v-model="search"
-                            placeholder="Cari kode aset, SN, barang..."
-                            class="pl-9"
-                        />
-                    </div>
-                    <select
-                        v-model="kategoriFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-2 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Semua Kategori</option>
-                        <option
-                            v-for="kat in kategoris"
-                            :key="kat.id_kategori"
-                            :value="String(kat.id_kategori)"
-                        >
-                            {{ kat.kode_kategori }} — {{ kat.nama_kategori }}
-                        </option>
-                    </select>
-                    <select
-                        v-model="lokasiFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-2 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Semua Gudang</option>
-                        <option
-                            v-for="lok in lokasiOptions"
-                            :key="lok"
-                            :value="lok"
-                        >
-                            {{ lok }}
-                        </option>
-                    </select>
-                    <Input
-                        v-model="rakFilter"
-                        placeholder="Kode rak (mis. RAK-A01)"
-                        class="lg:col-span-2"
+        <!-- Filter Toolbar Card -->
+        <div
+            class="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm"
+        >
+            <form
+                @submit.prevent="applyFilters"
+                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-12"
+            >
+                <div class="relative lg:col-span-3">
+                    <Search
+                        class="pointer-events-none absolute top-2.5 left-3 size-4 text-slate-400"
                     />
-                    <select
-                        v-model="statusFilter"
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 lg:col-span-1 dark:bg-input/30"
-                        @change="applyFilters"
-                    >
-                        <option value="">Status</option>
-                        <option value="tersedia">Tersedia</option>
-                        <option value="dipinjam">Dipinjam</option>
-                        <option value="rusak">Rusak</option>
-                        <option value="hilang">Hilang</option>
-                    </select>
-                    <div class="flex gap-2 lg:col-span-2">
-                        <Button type="submit" variant="secondary" class="flex-1"
-                            >Filter</Button
-                        >
-                        <Button
-                            v-if="
-                                search ||
-                                kategoriFilter ||
-                                lokasiFilter ||
-                                rakFilter ||
-                                statusFilter
-                            "
-                            type="button"
-                            variant="ghost"
-                            @click="resetFilters"
-                            >Reset</Button
-                        >
-                    </div>
-                </form>
-
-                <div class="overflow-x-auto rounded-lg border">
-                    <table class="w-full text-left text-sm">
-                        <thead class="border-b bg-muted/50 text-xs uppercase">
-                            <tr>
-                                <th class="px-4 py-3 font-semibold">Foto</th>
-                                <th class="px-4 py-3 font-semibold">
-                                    Kode Aset
-                                </th>
-                                <th class="px-4 py-3 font-semibold">
-                                    Barang & Nomor Seri
-                                </th>
-                                <th class="px-4 py-3 font-semibold">
-                                    Gudang & Rak
-                                </th>
-                                <th class="px-4 py-3 font-semibold">Status</th>
-                                <th class="px-4 py-3 font-semibold">Kondisi</th>
-                                <th class="px-4 py-3 text-right font-semibold">
-                                    Aksi
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y">
-                            <tr
-                                v-for="unit in units.data"
-                                :key="unit.id_unit"
-                                class="hover:bg-muted/30"
-                            >
-                                <td class="px-4 py-3">
-                                    <button
-                                        v-if="unit.foto_awal_url"
-                                        type="button"
-                                        class="overflow-hidden rounded-md border transition-opacity hover:opacity-80"
-                                        title="Lihat foto awal"
-                                        @click="lightboxUnit = unit"
-                                    >
-                                        <img
-                                            :src="unit.foto_awal_url"
-                                            :alt="`Foto ${unit.kode_aset}`"
-                                            class="size-10 object-cover"
-                                        />
-                                    </button>
-                                    <div
-                                        v-else
-                                        class="flex size-10 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground"
-                                    >
-                                        <ImageIcon class="size-4" />
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <div class="flex items-center gap-2">
-                                        <span
-                                            class="h-6 w-1.5 rounded-full"
-                                            :style="{
-                                                backgroundColor:
-                                                    unit.barang?.kategori
-                                                        ?.kode_warna ??
-                                                    '#2563EB',
-                                            }"
-                                        />
-                                        <span
-                                            class="font-mono text-sm font-bold"
-                                        >
-                                            {{ unit.kode_aset }}
-                                        </span>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <div class="font-medium">
-                                        {{ unit.barang?.nama_barang ?? '-' }}
-                                    </div>
-                                    <div
-                                        class="font-mono text-xs text-muted-foreground"
-                                    >
-                                        SN: {{ unit.nomor_seri ?? '-' }}
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <div
-                                        class="flex items-center gap-1 text-xs font-medium"
-                                    >
-                                        <MapPin
-                                            class="size-3.5 text-muted-foreground"
-                                        />
-                                        {{ unit.lokasi_gudang }}
-                                    </div>
-                                    <div
-                                        v-if="unit.kode_rak"
-                                        class="mt-0.5 font-mono text-xs text-muted-foreground"
-                                    >
-                                        {{ unit.kode_rak }}
-                                    </div>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <Badge
-                                        variant="secondary"
-                                        class="capitalize"
-                                        :class="
-                                            statusBadgeClass(unit.status_unit)
-                                        "
-                                    >
-                                        {{ unit.status_unit }}
-                                    </Badge>
-                                </td>
-                                <td class="px-4 py-3">
-                                    <Badge variant="outline" class="capitalize">
-                                        {{ unit.kondisi_fisik }}
-                                    </Badge>
-                                </td>
-                                <td class="px-4 py-3 text-right">
-                                    <div
-                                        class="flex items-center justify-end gap-1"
-                                    >
-                                        <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            title="Edit unit"
-                                            @click="openEditModal(unit)"
-                                        >
-                                            <Pencil class="size-4" />
-                                        </Button>
-                                        <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            class="text-destructive hover:text-destructive"
-                                            title="Hapus unit (Soft Delete)"
-                                            @click="deletingUnit = unit"
-                                        >
-                                            <Trash2 class="size-4" />
-                                        </Button>
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr v-if="units.data.length === 0">
-                                <td
-                                    colspan="7"
-                                    class="px-4 py-8 text-center text-muted-foreground"
-                                >
-                                    Tidak ada unit fisik yang cocok dengan
-                                    filter.
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <Input
+                        v-model="search"
+                        placeholder="Cari kode aset, SN, barang..."
+                        class="border-slate-200 bg-slate-50/70 pl-9 focus-visible:bg-white"
+                    />
                 </div>
+                <select
+                    v-model="kategoriFilter"
+                    class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 lg:col-span-2"
+                    @change="applyFilters"
+                >
+                    <option value="">Semua Kategori</option>
+                    <option
+                        v-for="kat in kategoris"
+                        :key="kat.id_kategori"
+                        :value="String(kat.id_kategori)"
+                    >
+                        {{ kat.kode_kategori }} — {{ kat.nama_kategori }}
+                    </option>
+                </select>
+                <select
+                    v-model="lokasiFilter"
+                    class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 lg:col-span-2"
+                    @change="applyFilters"
+                >
+                    <option value="">Semua Gudang</option>
+                    <option
+                        v-for="lok in lokasiOptions"
+                        :key="lok"
+                        :value="lok"
+                    >
+                        {{ lok }}
+                    </option>
+                </select>
+                <Input
+                    v-model="rakFilter"
+                    placeholder="Kode rak (RAK-A01)"
+                    class="border-slate-200 bg-slate-50/70 font-mono text-xs uppercase focus-visible:bg-white lg:col-span-2"
+                />
+                <select
+                    v-model="statusFilter"
+                    class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 py-1 text-sm text-slate-900 shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 lg:col-span-1"
+                    @change="applyFilters"
+                >
+                    <option value="">Status</option>
+                    <option value="tersedia">Tersedia</option>
+                    <option value="dipinjam">Dipinjam</option>
+                    <option value="rusak">Rusak</option>
+                    <option value="hilang">Hilang</option>
+                </select>
+                <div class="flex gap-2 lg:col-span-2">
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        class="flex-1 border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    >
+                        Filter
+                    </Button>
+                    <Button
+                        v-if="
+                            search ||
+                            kategoriFilter ||
+                            lokasiFilter ||
+                            rakFilter ||
+                            statusFilter
+                        "
+                        type="button"
+                        variant="ghost"
+                        class="text-slate-500 hover:text-slate-900"
+                        @click="resetFilters"
+                    >
+                        Reset
+                    </Button>
+                </div>
+            </form>
+        </div>
 
+        <!-- Table Panel -->
+        <div class="rounded-xl border border-slate-200 bg-white shadow-2xs">
+            <div
+                class="flex flex-col justify-between gap-2 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center"
+            >
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">
+                        Daftar Unit Fisik Terdaftar
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        Setiap penambahan, perubahan status, atau penghapusan
+                        otomatis menyinkronkan stok tersedia barang.
+                    </p>
+                </div>
+                <span class="text-xs font-medium text-slate-500 tabular-nums">
+                    Total {{ units.total }} unit
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead
+                        class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                    >
+                        <tr>
+                            <th class="px-5 py-3">Foto</th>
+                            <th class="px-5 py-3">Kode Aset</th>
+                            <th class="px-5 py-3">Barang &amp; Nomor Seri</th>
+                            <th class="px-5 py-3">Gudang &amp; Rak</th>
+                            <th class="px-5 py-3">Status Unit</th>
+                            <th class="px-5 py-3">Kondisi Fisik</th>
+                            <th class="px-5 py-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr
+                            v-for="unit in units.data"
+                            :key="unit.id_unit"
+                            class="transition-colors hover:bg-blue-50/40"
+                        >
+                            <td class="px-5 py-3">
+                                <button
+                                    v-if="
+                                        resolveUnitPhotoUrl(unit) &&
+                                        !failedThumbIds[unit.id_unit]
+                                    "
+                                    type="button"
+                                    class="group relative block size-11 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition-all hover:ring-2 hover:ring-blue-500/40"
+                                    :title="
+                                        unit.foto_awal_url
+                                            ? 'Foto khusus unit — klik untuk memperbesar'
+                                            : 'Foto katalog barang — klik untuk memperbesar'
+                                    "
+                                    @click="lightboxUnit = unit"
+                                >
+                                    <img
+                                        :src="resolveUnitPhotoUrl(unit)!"
+                                        :alt="`Foto ${unit.kode_aset} — ${unit.barang?.nama_barang ?? ''}`"
+                                        loading="lazy"
+                                        class="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                        @error="
+                                            failedThumbIds[unit.id_unit] = true
+                                        "
+                                    />
+                                    <span
+                                        class="absolute inset-0 flex items-center justify-center bg-slate-900/40 opacity-0 transition-opacity group-hover:opacity-100"
+                                    >
+                                        <ZoomIn class="size-4 text-white" />
+                                    </span>
+                                </button>
+                                <div
+                                    v-else
+                                    class="flex size-11 items-center justify-center rounded-lg border border-slate-200"
+                                    :style="{
+                                        backgroundColor: `${unit.barang?.kategori?.kode_warna ?? '#2563EB'}18`,
+                                    }"
+                                >
+                                    <component
+                                        :is="
+                                            categoryIcon(
+                                                unit.barang?.kategori
+                                                    ?.kode_kategori,
+                                            )
+                                        "
+                                        class="size-5"
+                                        :style="{
+                                            color:
+                                                unit.barang?.kategori
+                                                    ?.kode_warna ?? '#2563EB',
+                                        }"
+                                    />
+                                </div>
+                            </td>
+                            <td class="px-5 py-3">
+                                <AssetCodeTag
+                                    :code="unit.kode_aset"
+                                    :color-hex="
+                                        unit.barang?.kategori?.kode_warna ??
+                                        '#2563EB'
+                                    "
+                                />
+                            </td>
+                            <td class="px-5 py-3">
+                                <div class="font-semibold text-slate-900">
+                                    {{ unit.barang?.nama_barang ?? '-' }}
+                                </div>
+                                <div
+                                    class="mt-0.5 font-mono text-xs tracking-wider text-slate-500"
+                                >
+                                    SN: {{ unit.nomor_seri ?? '-' }}
+                                </div>
+                            </td>
+                            <td class="px-5 py-3">
+                                <div
+                                    class="flex items-center gap-1.5 text-xs font-medium text-slate-800"
+                                >
+                                    <MapPin
+                                        class="size-3.5 shrink-0 text-slate-400"
+                                    />
+                                    <span>{{ unit.lokasi_gudang }}</span>
+                                </div>
+                                <div
+                                    v-if="unit.kode_rak"
+                                    class="mt-0.5 pl-5 font-mono text-xs tracking-wider text-slate-500"
+                                >
+                                    {{ unit.kode_rak }}
+                                </div>
+                            </td>
+                            <td class="px-5 py-3">
+                                <StatusBadge :status="unit.status_unit" />
+                            </td>
+                            <td class="px-5 py-3">
+                                <StatusBadge :status="unit.kondisi_fisik" />
+                            </td>
+                            <td class="px-5 py-3 text-right">
+                                <div
+                                    class="flex items-center justify-end gap-1"
+                                >
+                                    <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        class="text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                        title="Edit unit"
+                                        @click="openEditModal(unit)"
+                                    >
+                                        <Pencil class="size-4" />
+                                    </Button>
+                                    <Button
+                                        size="icon-sm"
+                                        variant="ghost"
+                                        class="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                        title="Arsipkan unit (Soft Delete)"
+                                        @click="deletingUnit = unit"
+                                    >
+                                        <Trash2 class="size-4" />
+                                    </Button>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr v-if="units.data.length === 0">
+                            <td
+                                colspan="7"
+                                class="px-5 py-10 text-center text-sm text-slate-500"
+                            >
+                                Tidak ada unit fisik yang cocok dengan filter.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="px-5 pb-4">
                 <PaginationLinks
                     :links="units.links"
                     :from="units.from"
                     :to="units.to"
                     :total="units.total"
                 />
-            </CardContent>
-        </Card>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Registrasi / Edit Unit Fisik -->
@@ -543,12 +631,20 @@ function statusBadgeClass(status: StatusUnit): string {
             }
         "
     >
-        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent
+            class="max-h-[90vh] overflow-y-auto border-slate-200 bg-white sm:max-w-lg"
+        >
             <DialogHeader>
+                <div v-if="editingUnit" class="mb-1">
+                    <AssetCodeTag
+                        :code="editingUnit.kode_aset"
+                        :color-hex="editingUnit.barang?.kategori?.kode_warna"
+                    />
+                </div>
                 <DialogTitle>
                     {{
                         editingUnit
-                            ? `Edit Unit ${editingUnit.kode_aset}`
+                            ? 'Edit Detail Unit Fisik'
                             : 'Registrasi Unit Fisik Baru'
                     }}
                 </DialogTitle>
@@ -568,7 +664,7 @@ function statusBadgeClass(status: StatusUnit): string {
                         id="unit-barang"
                         v-model="form.id_barang"
                         required
-                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                        class="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
                     >
                         <option
                             v-for="b in barangs"
@@ -581,13 +677,16 @@ function statusBadgeClass(status: StatusUnit): string {
                     </select>
                     <InputError :message="form.errors.id_barang" />
                     <div
-                        class="flex items-start gap-2 rounded-md border bg-muted/30 p-2.5 text-xs text-muted-foreground"
+                        class="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600"
                     >
-                        <Info class="mt-0.5 size-3.5 shrink-0" />
+                        <Info class="mt-0.5 size-4 shrink-0 text-blue-600" />
                         <span>
                             Format kode aset otomatis:
-                            <strong class="font-mono">[KATEGORI]-XXXX</strong>
-                            (contoh: <span class="font-mono">CAM-0006</span>).
+                            <strong class="font-mono tracking-wider"
+                                >[KATEGORI]-XXXX</strong
+                            >
+                            (contoh:
+                            <span class="font-mono">CAM-0006</span>).
                         </span>
                     </div>
                 </div>
@@ -600,7 +699,7 @@ function statusBadgeClass(status: StatusUnit): string {
                         id="unit-sn"
                         v-model="form.nomor_seri"
                         placeholder="Opsional (untuk garansi & klaim asuransi)"
-                        class="font-mono"
+                        class="font-mono tracking-wider"
                     />
                     <InputError :message="form.errors.nomor_seri" />
                 </div>
@@ -631,7 +730,7 @@ function statusBadgeClass(status: StatusUnit): string {
                             id="unit-rak"
                             v-model="form.kode_rak"
                             placeholder="Contoh: RAK-A01"
-                            class="font-mono uppercase"
+                            class="font-mono tracking-wider uppercase"
                         />
                         <InputError :message="form.errors.kode_rak" />
                     </div>
@@ -644,7 +743,7 @@ function statusBadgeClass(status: StatusUnit): string {
                             id="unit-status"
                             v-model="form.status_unit"
                             required
-                            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                            class="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
                         >
                             <option value="tersedia">Tersedia</option>
                             <option value="dipinjam">Dipinjam</option>
@@ -660,7 +759,7 @@ function statusBadgeClass(status: StatusUnit): string {
                             id="unit-kondisi"
                             v-model="form.kondisi_fisik"
                             required
-                            class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                            class="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-2xs outline-none focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20"
                         >
                             <option value="baik">Baik</option>
                             <option value="rusak ringan">Rusak Ringan</option>
@@ -670,45 +769,63 @@ function statusBadgeClass(status: StatusUnit): string {
                     </div>
                 </div>
 
+                <!-- Upload Foto Dropzone & Preview -->
                 <div class="grid gap-2">
                     <Label for="unit-foto">
                         Foto Awal / Uji Baca Stiker (JPG/PNG/WEBP, maks 2MB)
                     </Label>
-                    <div class="flex items-center gap-3">
-                        <label
-                            for="unit-foto"
-                            class="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium shadow-xs hover:bg-accent"
-                        >
-                            <Camera class="size-4" />
-                            <span>{{
-                                form.foto_awal
-                                    ? form.foto_awal.name
-                                    : 'Pilih Foto...'
-                            }}</span>
-                        </label>
-                        <input
-                            id="unit-foto"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            class="sr-only"
-                            @change="handleFileChange"
-                        />
-                    </div>
-                    <InputError :message="form.errors.foto_awal" />
-
-                    <div
-                        v-if="previewPhotoUrl"
-                        class="mt-2 overflow-hidden rounded-lg border bg-muted/20 p-2"
+                    <label
+                        for="unit-foto"
+                        class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 text-center transition-colors hover:border-blue-500 hover:bg-blue-50/40"
                     >
-                        <img
-                            :src="previewPhotoUrl"
-                            alt="Preview foto unit"
-                            class="max-h-44 w-full rounded object-contain"
-                        />
-                    </div>
+                        <div
+                            v-if="displayedModalPhotoUrl"
+                            class="relative w-full overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5"
+                        >
+                            <img
+                                :src="displayedModalPhotoUrl"
+                                alt="Preview foto unit"
+                                class="mx-auto max-h-44 rounded object-contain"
+                            />
+                            <span
+                                v-if="isUsingCatalogFallbackInModal"
+                                class="mt-1.5 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600"
+                            >
+                                Menggunakan foto katalog barang (bawaan)
+                            </span>
+                        </div>
+                        <div
+                            v-else
+                            class="flex size-10 items-center justify-center rounded-full bg-blue-50 text-blue-600"
+                        >
+                            <UploadCloud class="size-5" />
+                        </div>
+                        <div class="text-xs">
+                            <p class="font-semibold text-slate-700">
+                                {{
+                                    form.foto_awal
+                                        ? form.foto_awal.name
+                                        : previewPhotoUrl
+                                          ? 'Klik untuk mengganti foto khusus unit'
+                                          : 'Klik untuk unggah foto khusus kondisi awal unit'
+                                }}
+                            </p>
+                            <p class="mt-0.5 text-slate-500">
+                                Format JPG, PNG, atau WEBP maksimal 2 MB
+                            </p>
+                        </div>
+                    </label>
+                    <input
+                        id="unit-foto"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        class="sr-only"
+                        @change="handleFileChange"
+                    />
+                    <InputError :message="form.errors.foto_awal" />
                 </div>
 
-                <DialogFooter>
+                <DialogFooter class="pt-2">
                     <Button
                         type="button"
                         variant="outline"
@@ -716,7 +833,11 @@ function statusBadgeClass(status: StatusUnit): string {
                     >
                         Batal
                     </Button>
-                    <Button type="submit" :disabled="form.processing">
+                    <Button
+                        type="submit"
+                        class="bg-blue-600 text-white hover:bg-blue-700"
+                        :disabled="form.processing"
+                    >
                         {{
                             form.processing
                                 ? 'Menyimpan...'
@@ -730,36 +851,89 @@ function statusBadgeClass(status: StatusUnit): string {
         </DialogContent>
     </Dialog>
 
-    <!-- Modal Preview Foto Awal -->
+    <!-- Modal Preview Foto Awal (Lightbox) -->
     <Dialog
         :open="lightboxUnit !== null"
         @update:open="(open) => !open && (lightboxUnit = null)"
     >
-        <DialogContent class="sm:max-w-lg">
+        <DialogContent class="border-slate-200 bg-white sm:max-w-lg">
             <DialogHeader>
-                <DialogTitle class="font-mono">
-                    {{ lightboxUnit?.kode_aset }} — Foto Dokumentasi
+                <div
+                    v-if="lightboxUnit"
+                    class="flex flex-wrap items-center gap-2"
+                >
+                    <AssetCodeTag
+                        :code="lightboxUnit.kode_aset"
+                        :color-hex="lightboxUnit.barang?.kategori?.kode_warna"
+                    />
+                    <StatusBadge :status="lightboxUnit.status_unit" />
+                    <StatusBadge :status="lightboxUnit.kondisi_fisik" />
+                </div>
+                <DialogTitle class="pt-1 text-slate-900">
+                    {{ lightboxUnit?.barang?.nama_barang }}
                 </DialogTitle>
                 <DialogDescription>
-                    {{ lightboxUnit?.barang?.nama_barang }} ({{
-                        lightboxUnit?.lokasi_gudang
-                    }}
+                    {{ lightboxUnit?.lokasi_gudang }}
                     {{
                         lightboxUnit?.kode_rak
                             ? `· ${lightboxUnit.kode_rak}`
                             : ''
-                    }})
+                    }}
+                    <span v-if="lightboxUnit?.nomor_seri" class="font-mono">
+                        · SN: {{ lightboxUnit.nomor_seri }}
+                    </span>
                 </DialogDescription>
             </DialogHeader>
             <div
-                v-if="lightboxUnit?.foto_awal_url"
-                class="overflow-hidden rounded-lg border bg-muted/20"
+                v-if="resolveUnitPhotoUrl(lightboxUnit) && !lightboxImageError"
+                class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2"
             >
+                <div class="mb-2 flex items-center justify-between px-1">
+                    <span
+                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                        :class="
+                            lightboxUnit?.foto_awal_url
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-slate-200/80 text-slate-700'
+                        "
+                    >
+                        {{
+                            lightboxUnit?.foto_awal_url
+                                ? 'Foto Khusus Unit (Foto Awal)'
+                                : 'Foto Katalog Barang'
+                        }}
+                    </span>
+                </div>
                 <img
-                    :src="lightboxUnit.foto_awal_url"
-                    :alt="`Foto ${lightboxUnit.kode_aset}`"
-                    class="max-h-[65vh] w-full object-contain"
+                    :src="resolveUnitPhotoUrl(lightboxUnit)!"
+                    :alt="`Foto ${lightboxUnit?.kode_aset}`"
+                    class="max-h-[60vh] w-full rounded-lg object-contain"
+                    @error="lightboxImageError = true"
                 />
+            </div>
+            <div
+                v-else-if="lightboxUnit"
+                class="flex h-48 flex-col items-center justify-center gap-2 rounded-xl border border-slate-200"
+                :style="{
+                    backgroundColor: `${lightboxUnit.barang?.kategori?.kode_warna ?? '#2563EB'}14`,
+                }"
+            >
+                <component
+                    :is="
+                        categoryIcon(
+                            lightboxUnit.barang?.kategori?.kode_kategori,
+                        )
+                    "
+                    class="size-10"
+                    :style="{
+                        color:
+                            lightboxUnit.barang?.kategori?.kode_warna ??
+                            '#2563EB',
+                    }"
+                />
+                <span class="text-xs text-slate-500">
+                    Foto tidak tersedia
+                </span>
             </div>
         </DialogContent>
     </Dialog>
@@ -769,12 +943,12 @@ function statusBadgeClass(status: StatusUnit): string {
         :open="deletingUnit !== null"
         @update:open="(open) => !open && (deletingUnit = null)"
     >
-        <DialogContent class="sm:max-w-md">
+        <DialogContent class="border-slate-200 bg-white sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>Arsipkan Unit Fisik (Soft Delete)?</DialogTitle>
                 <DialogDescription>
                     Unit
-                    <span class="font-mono font-semibold">{{
+                    <span class="font-mono font-semibold text-slate-900">{{
                         deletingUnit?.kode_aset
                     }}</span>
                     akan dihapus secara soft-delete agar riwayat transaksi lama
@@ -788,6 +962,7 @@ function statusBadgeClass(status: StatusUnit): string {
                 </Button>
                 <Button
                     variant="destructive"
+                    class="bg-rose-600 text-white hover:bg-rose-700"
                     :disabled="isDeleting"
                     @click="executeDelete"
                 >

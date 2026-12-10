@@ -103,7 +103,12 @@ class PengembalianController extends Controller
 
         return redirect()
             ->route('petugas.pengembalian.index')
-            ->with('success', "Pengembalian {$penyewaan->kode_transaksi} berhasil diselesaikan.{$dendaText}");
+            ->with('success', "Pengembalian {$penyewaan->kode_transaksi} berhasil diselesaikan.{$dendaText}")
+            ->with('receipt_penyewaan', [
+                'id_penyewaan' => $penyewaan->id_penyewaan,
+                'kode_transaksi' => $penyewaan->kode_transaksi,
+                'type' => 'pengembalian',
+            ]);
     }
 
     public function markFinePaid(Pengembalian $pengembalian): RedirectResponse

@@ -2,10 +2,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    Calendar,
     CheckCircle2,
+    FileText,
     PackageCheck,
     Phone,
     Plus,
+    Printer,
     Trash2,
     User as UserIcon,
     XCircle,
@@ -14,15 +17,10 @@ import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import InputError from '@/components/InputError.vue';
 import QrScanner from '@/components/QrScanner.vue';
-import { Badge } from '@/components/ui/badge';
+import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
+import CurrencyText from '@/components/shared/CurrencyText.vue';
+import StatusBadge from '@/components/shared/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -35,7 +33,8 @@ import { Label } from '@/components/ui/label';
 import { unitLookup } from '@/routes/petugas';
 import { approve, index, payment, reject } from '@/routes/petugas/antrean';
 import { show as pengembalianShow } from '@/routes/petugas/pengembalian';
-import { formatRupiah, formatTanggal } from '@/utils/format';
+import { show as strukShow } from '@/routes/struk';
+import { formatTanggal } from '@/utils/format';
 
 type AvailableUnit = {
     id_unit: number;
@@ -88,6 +87,14 @@ type PenyewaanDetail = {
             kode_rak: string | null;
         } | null;
     }[];
+    pengembalian?: {
+        id_pengembalian: number;
+        tgl_kembali: string;
+        hari_terlambat: number;
+        total_denda: string;
+        status_denda: 'tidak_ada' | 'belum_lunas' | 'lunas';
+        catatan_pengembalian: string | null;
+    } | null;
 };
 
 const props = defineProps<{
@@ -104,11 +111,24 @@ defineOptions({
 const scannerRef = ref<InstanceType<typeof QrScanner> | null>(null);
 const scannedUnits = ref<AvailableUnit[]>([]);
 const isLookingUp = ref(false);
+const scanFeedbackStatus = ref<'idle' | 'success' | 'error'>('idle');
+const scanFeedbackMessage = ref<string | null>(null);
 
 const requiresUnitScan = computed(
     () =>
         props.penyewaan.barang?.tipe_pelabelan === 'unit' ||
         props.penyewaan.barang?.tipe_pelabelan === 'bendera',
+);
+
+const scanProgressPercent = computed(() =>
+    Math.min(
+        100,
+        Math.round(
+            (scannedUnits.value.length /
+                Math.max(1, props.penyewaan.jumlah_sewa)) *
+                100,
+        ),
+    ),
 );
 
 const canApprove = computed(() => {
@@ -123,22 +143,29 @@ const canApprove = computed(() => {
     return scannedUnits.value.length === props.penyewaan.jumlah_sewa;
 });
 
+function setFeedback(status: 'success' | 'error', message: string): void {
+    scanFeedbackStatus.value = status;
+    scanFeedbackMessage.value = message;
+}
+
 async function handleScanCode(kodeAset: string): Promise<void> {
     if (!requiresUnitScan.value || isLookingUp.value) {
         return;
     }
 
     if (scannedUnits.value.length >= props.penyewaan.jumlah_sewa) {
+        const msg = `Jumlah unit sudah lengkap (${props.penyewaan.jumlah_sewa} unit).`;
         scannerRef.value?.playErrorFeedback();
-        toast.error(
-            `Jumlah unit sudah lengkap (${props.penyewaan.jumlah_sewa} unit).`,
-        );
+        setFeedback('error', msg);
+        toast.error(msg);
         return;
     }
 
     if (scannedUnits.value.some((u) => u.kode_aset === kodeAset)) {
+        const msg = `Unit ${kodeAset} sudah ada di daftar serah terima.`;
         scannerRef.value?.playErrorFeedback();
-        toast.error(`Unit ${kodeAset} sudah ada di daftar serah terima.`);
+        setFeedback('error', msg);
+        toast.error(msg);
         return;
     }
 
@@ -158,24 +185,26 @@ async function handleScanCode(kodeAset: string): Promise<void> {
         };
 
         if (!response.ok || !data.found || !data.unit) {
+            const msg = data.message ?? `Unit ${kodeAset} tidak ditemukan.`;
             scannerRef.value?.playErrorFeedback();
-            toast.error(data.message ?? `Unit ${kodeAset} tidak ditemukan.`);
+            setFeedback('error', msg);
+            toast.error(msg);
             return;
         }
 
         if (data.unit.id_barang !== props.penyewaan.id_barang) {
+            const msg = `Unit ${kodeAset} bukan merupakan ${props.penyewaan.barang?.nama_barang ?? 'barang yang diminta'}.`;
             scannerRef.value?.playErrorFeedback();
-            toast.error(
-                `Unit ${kodeAset} bukan merupakan ${props.penyewaan.barang?.nama_barang ?? 'barang yang diminta'}.`,
-            );
+            setFeedback('error', msg);
+            toast.error(msg);
             return;
         }
 
         if (data.unit.status_unit !== 'tersedia') {
+            const msg = `Unit ${kodeAset} sedang tidak tersedia (status: ${data.unit.status_unit})!`;
             scannerRef.value?.playErrorFeedback();
-            toast.error(
-                `Unit ${kodeAset} sedang tidak tersedia (status: ${data.unit.status_unit})!`,
-            );
+            setFeedback('error', msg);
+            toast.error(msg);
             return;
         }
 
@@ -190,10 +219,14 @@ async function handleScanCode(kodeAset: string): Promise<void> {
                 kondisi_fisik: data.unit.kondisi_fisik,
             },
         ];
-        toast.success(`${kodeAset} berhasil ditambahkan ke serah terima.`);
+        const okMsg = `${kodeAset} berhasil ditambahkan ke daftar serah terima.`;
+        setFeedback('success', okMsg);
+        toast.success(okMsg);
     } catch {
+        const msg = 'Gagal memeriksa kode aset ke server.';
         scannerRef.value?.playErrorFeedback();
-        toast.error('Gagal memeriksa kode aset ke server.');
+        setFeedback('error', msg);
+        toast.error(msg);
     } finally {
         isLookingUp.value = false;
     }
@@ -205,15 +238,17 @@ function quickAddAvailableUnit(unit: AvailableUnit): void {
     }
 
     if (scannedUnits.value.length >= props.penyewaan.jumlah_sewa) {
-        toast.error(
-            `Maksimal ${props.penyewaan.jumlah_sewa} unit untuk transaksi ini.`,
-        );
+        const msg = `Maksimal ${props.penyewaan.jumlah_sewa} unit untuk transaksi ini.`;
+        setFeedback('error', msg);
+        toast.error(msg);
         return;
     }
 
     scannedUnits.value = [...scannedUnits.value, unit];
     scannerRef.value?.playSuccessFeedback();
-    toast.success(`${unit.kode_aset} ditambahkan.`);
+    const okMsg = `${unit.kode_aset} ditambahkan ke serah terima.`;
+    setFeedback('success', okMsg);
+    toast.success(okMsg);
 }
 
 function removeScannedUnit(idUnit: number): void {
@@ -261,220 +296,277 @@ function togglePaymentStatus(): void {
 <template>
     <Head :title="`Verifikasi ${penyewaan.kode_transaksi}`" />
 
-    <div class="flex flex-col gap-4 pb-8">
+    <div class="flex flex-col gap-4 pb-6">
+        <!-- Top Bar -->
         <div class="flex items-center justify-between gap-2">
-            <Button as-child variant="ghost" size="sm" class="-ml-2">
+            <Button
+                as-child
+                variant="ghost"
+                size="sm"
+                class="-ml-2 min-h-[40px] text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
+            >
                 <Link :href="index()">
                     <ArrowLeft class="size-4" />
                     Kembali ke Antrean
                 </Link>
             </Button>
-            <Badge variant="secondary" class="font-mono text-xs">
-                {{ penyewaan.kode_transaksi }}
-            </Badge>
+            <AssetCodeTag
+                :code="penyewaan.kode_transaksi"
+                :color-hex="penyewaan.barang?.kategori?.kode_warna"
+            />
         </div>
 
-        <!-- Ringkasan Transaksi -->
-        <Card>
-            <CardHeader class="p-4 pb-2">
-                <div class="flex items-start justify-between gap-2">
-                    <div>
-                        <CardTitle class="text-base">
-                            {{ penyewaan.barang?.nama_barang ?? '-' }}
-                        </CardTitle>
-                        <CardDescription>
+        <!-- Ringkasan Transaksi Card -->
+        <section
+            class="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+        >
+            <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                    <h1 class="text-base leading-snug font-bold text-slate-900">
+                        {{ penyewaan.barang?.nama_barang ?? '-' }}
+                    </h1>
+                    <p
+                        class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 tabular-nums"
+                    >
+                        <Calendar class="size-3.5 shrink-0" />
+                        <span>
                             {{ penyewaan.jumlah_sewa }} unit ·
                             {{ penyewaan.durasi_hari }} hari ({{
                                 formatTanggal(penyewaan.tgl_sewa)
                             }}
                             –
                             {{ formatTanggal(penyewaan.tgl_kembali_rencana) }})
-                        </CardDescription>
-                    </div>
-                    <Badge variant="secondary" class="capitalize">
-                        {{ penyewaan.status }}
-                    </Badge>
-                </div>
-            </CardHeader>
-            <CardContent class="space-y-3 p-4 pt-2 text-xs">
-                <div class="grid gap-1.5 rounded-lg border bg-muted/30 p-3">
-                    <div class="flex items-center gap-1.5 font-medium">
-                        <UserIcon class="size-3.5 text-muted-foreground" />
-                        <span>{{ penyewaan.penyewa?.name ?? '-' }}</span>
-                        <span
-                            v-if="penyewaan.penyewa?.nik_identitas"
-                            class="font-mono text-muted-foreground"
-                        >
-                            (NIK: {{ penyewaan.penyewa.nik_identitas }})
                         </span>
-                    </div>
-                    <div
-                        v-if="penyewaan.penyewa?.no_hp"
-                        class="flex items-center gap-1.5 text-muted-foreground"
-                    >
-                        <Phone class="size-3.5" />
-                        <span>{{ penyewaan.penyewa.no_hp }}</span>
-                    </div>
-                    <p class="text-muted-foreground">
-                        Keperluan: {{ penyewaan.keperluan }}
                     </p>
                 </div>
+                <div class="flex shrink-0 flex-col items-end gap-1">
+                    <StatusBadge :status="penyewaan.status" />
+                    <StatusBadge
+                        v-if="penyewaan.status !== 'ditolak'"
+                        :status="penyewaan.status_pembayaran"
+                        :label="
+                            penyewaan.status_pembayaran === 'lunas'
+                                ? 'Lunas'
+                                : 'Belum Bayar'
+                        "
+                        :show-dot="false"
+                    />
+                </div>
+            </div>
 
-                <div class="flex items-center justify-between text-sm">
-                    <span class="text-muted-foreground">Total Biaya Sewa</span>
-                    <span class="text-base font-bold">
-                        {{ formatRupiah(penyewaan.total_biaya_sewa) }}
+            <div
+                class="mt-3.5 space-y-1.5 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs"
+            >
+                <div
+                    class="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900"
+                >
+                    <UserIcon class="size-3.5 text-slate-400" />
+                    <span>{{ penyewaan.penyewa?.name ?? '-' }}</span>
+                    <span
+                        v-if="penyewaan.penyewa?.nik_identitas"
+                        class="font-mono text-[11px] font-normal tracking-wider text-slate-500"
+                    >
+                        · NIK {{ penyewaan.penyewa.nik_identitas }}
                     </span>
                 </div>
-            </CardContent>
-        </Card>
+                <div
+                    v-if="penyewaan.penyewa?.no_hp"
+                    class="flex items-center gap-1.5 text-slate-600 tabular-nums"
+                >
+                    <Phone class="size-3.5 text-slate-400" />
+                    <span>{{ penyewaan.penyewa.no_hp }}</span>
+                </div>
+                <p class="text-slate-500">
+                    Keperluan: {{ penyewaan.keperluan }}
+                </p>
+            </div>
 
-        <!-- Handover Flow for status === 'menunggu' -->
+            <div
+                class="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3"
+            >
+                <span class="text-xs font-medium text-slate-500">
+                    Total Biaya Sewa
+                </span>
+                <span class="text-lg font-bold text-slate-900">
+                    <CurrencyText
+                        :amount="penyewaan.total_biaya_sewa"
+                        free-label="Gratis"
+                    />
+                </span>
+            </div>
+        </section>
+
+        <!-- Handover Flow for status ==='menunggu' -->
         <template v-if="penyewaan.status === 'menunggu'">
-            <Card v-if="requiresUnitScan">
-                <CardHeader class="p-4 pb-2">
-                    <div class="flex items-center justify-between">
-                        <CardTitle class="text-base">
-                            Scan QR Unit Fisik
-                        </CardTitle>
-                        <Badge
-                            :variant="
+            <section
+                v-if="requiresUnitScan"
+                class="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-sm font-bold text-slate-900">
+                                Scan QR Unit Fisik
+                            </h2>
+                            <p class="text-xs text-slate-500">
+                                Pindai stiker QR unit yang akan diserahkan ke
+                                penyewa.
+                            </p>
+                        </div>
+                        <span
+                            class="inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-bold tabular-nums"
+                            :class="
                                 scannedUnits.length === penyewaan.jumlah_sewa
-                                    ? 'default'
-                                    : 'secondary'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
                             "
                         >
                             {{ scannedUnits.length }} /
-                            {{ penyewaan.jumlah_sewa }} unit
-                        </Badge>
-                    </div>
-                    <CardDescription class="text-xs">
-                        Pindai stiker QR atau ketik kode aset unit yang
-                        diserahkan ke penyewa.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent class="space-y-4 p-4 pt-2">
-                    <QrScanner
-                        ref="scannerRef"
-                        manual-placeholder="Ketik kode aset (mis. CAM-0001)"
-                        manual-button-label="Tambah"
-                        :disabled="isLookingUp"
-                        @scan="handleScanCode"
-                    />
-
-                    <InputError :message="approveForm.errors.unit_ids" />
-
-                    <!-- Scanned Units List -->
-                    <div class="space-y-2">
-                        <p class="text-xs font-semibold text-muted-foreground">
-                            Unit Siap Diserahkan ({{ scannedUnits.length }}/{{
-                                penyewaan.jumlah_sewa
-                            }})
-                        </p>
-                        <div
-                            v-for="u in scannedUnits"
-                            :key="u.id_unit"
-                            class="flex items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-xs"
-                        >
-                            <div>
-                                <span class="font-mono text-sm font-bold">
-                                    {{ u.kode_aset }}
-                                </span>
-                                <p class="text-muted-foreground">
-                                    {{ u.lokasi_gudang }}
-                                    {{ u.kode_rak ? `· ${u.kode_rak}` : '' }} ·
-                                    Kondisi: {{ u.kondisi_fisik }}
-                                </p>
-                            </div>
-                            <Button
-                                type="button"
-                                size="icon"
-                                variant="ghost"
-                                class="size-8 text-destructive"
-                                @click="removeScannedUnit(u.id_unit)"
-                            >
-                                <Trash2 class="size-4" />
-                            </Button>
-                        </div>
+                            {{ penyewaan.jumlah_sewa }} terpindai
+                        </span>
                     </div>
 
-                    <!-- Quick Pick Available Units -->
+                    <!-- Progress Bar -->
                     <div
-                        v-if="
-                            availableUnits.length > 0 &&
-                            scannedUnits.length < penyewaan.jumlah_sewa
-                        "
-                        class="space-y-1.5 border-t pt-3"
+                        class="h-2 w-full overflow-hidden rounded-full bg-slate-100"
                     >
-                        <p class="text-xs font-medium text-muted-foreground">
-                            Unit tersedia di gudang (ketuk untuk pilih cepat):
-                        </p>
-                        <div class="flex flex-wrap gap-1.5">
-                            <Button
-                                v-for="avail in availableUnits"
-                                :key="avail.id_unit"
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                class="h-7 font-mono text-xs"
-                                :disabled="
-                                    scannedUnits.some(
-                                        (s) => s.id_unit === avail.id_unit,
-                                    )
-                                "
-                                @click="quickAddAvailableUnit(avail)"
-                            >
-                                <Plus class="size-3" />
-                                {{ avail.kode_aset }}
-                            </Button>
-                        </div>
+                        <div
+                            class="h-full rounded-full bg-blue-600 transition-all"
+                            :style="{ width: `${scanProgressPercent}%` }"
+                        />
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+
+                <QrScanner
+                    ref="scannerRef"
+                    manual-placeholder="Ketik kode aset (mis. CAM-0001)"
+                    manual-button-label="Tambah"
+                    :disabled="isLookingUp"
+                    :feedback-status="scanFeedbackStatus"
+                    :feedback-message="scanFeedbackMessage"
+                    @scan="handleScanCode"
+                />
+
+                <InputError :message="approveForm.errors.unit_ids" />
+
+                <!-- Scanned Units List -->
+                <div class="space-y-2">
+                    <p
+                        class="text-xs font-semibold text-slate-600 tabular-nums"
+                    >
+                        Unit Terpindai ({{ scannedUnits.length }} /
+                        {{ penyewaan.jumlah_sewa }})
+                    </p>
+                    <div
+                        v-for="u in scannedUnits"
+                        :key="u.id_unit"
+                        class="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5"
+                    >
+                        <div class="min-w-0 space-y-1">
+                            <AssetCodeTag
+                                :code="u.kode_aset"
+                                :color-hex="
+                                    penyewaan.barang?.kategori?.kode_warna
+                                "
+                            />
+                            <p class="truncate text-xs text-slate-600">
+                                {{ u.lokasi_gudang }}
+                                {{ u.kode_rak ? `· ${u.kode_rak}` : '' }} ·
+                                {{ u.kondisi_fisik }}
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            class="size-10 shrink-0 text-rose-600 hover:bg-rose-100 hover:text-rose-700"
+                            aria-label="Hapus unit dari serah terima"
+                            @click="removeScannedUnit(u.id_unit)"
+                        >
+                            <Trash2 class="size-4" />
+                        </Button>
+                    </div>
+                    <p
+                        v-if="scannedUnits.length === 0"
+                        class="rounded-xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400"
+                    >
+                        Belum ada unit fisik yang dipindai.
+                    </p>
+                </div>
+
+                <!-- Quick Pick Available Units -->
+                <div
+                    v-if="
+                        availableUnits.length > 0 &&
+                        scannedUnits.length < penyewaan.jumlah_sewa
+                    "
+                    class="space-y-2 border-t border-slate-100 pt-3"
+                >
+                    <p class="text-xs font-medium text-slate-500">
+                        Unit tersedia di gudang (ketuk untuk tambah cepat):
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <Button
+                            v-for="avail in availableUnits"
+                            :key="avail.id_unit"
+                            type="button"
+                            variant="outline"
+                            class="min-h-[38px] rounded-lg border-slate-200 bg-white font-mono text-xs font-semibold tracking-wider text-slate-800 hover:border-blue-400 hover:bg-blue-50"
+                            :disabled="
+                                scannedUnits.some(
+                                    (s) => s.id_unit === avail.id_unit,
+                                )
+                            "
+                            @click="quickAddAvailableUnit(avail)"
+                        >
+                            <Plus class="size-3.5 text-blue-600" />
+                            {{ avail.kode_aset }}
+                        </Button>
+                    </div>
+                </div>
+            </section>
 
             <!-- Payment Status Selection at Handover -->
-            <Card>
-                <CardContent class="space-y-2 p-4">
-                    <Label class="text-xs font-semibold">
-                        Status Pembayaran Sewa Saat Serah Terima
-                    </Label>
-                    <div class="grid grid-cols-2 gap-2">
-                        <Button
-                            type="button"
-                            size="sm"
-                            :variant="
-                                approveForm.status_pembayaran === 'belum_bayar'
-                                    ? 'default'
-                                    : 'outline'
-                            "
-                            @click="
-                                approveForm.status_pembayaran = 'belum_bayar'
-                            "
-                        >
-                            Belum Bayar
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            :variant="
-                                approveForm.status_pembayaran === 'lunas'
-                                    ? 'default'
-                                    : 'outline'
-                            "
-                            @click="approveForm.status_pembayaran = 'lunas'"
-                        >
-                            Sudah Lunas
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
+            <section
+                class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <Label class="text-xs font-bold text-slate-700">
+                    Status Pembayaran Sewa Saat Serah Terima
+                </Label>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button
+                        type="button"
+                        class="flex min-h-[48px] items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-all"
+                        :class="
+                            approveForm.status_pembayaran === 'belum_bayar'
+                                ? 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        "
+                        @click="approveForm.status_pembayaran = 'belum_bayar'"
+                    >
+                        Belum Bayar
+                    </button>
+                    <button
+                        type="button"
+                        class="flex min-h-[48px] items-center justify-center rounded-xl border px-3 text-sm font-semibold transition-all"
+                        :class="
+                            approveForm.status_pembayaran === 'lunas'
+                                ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        "
+                        @click="approveForm.status_pembayaran = 'lunas'"
+                    >
+                        Sudah Lunas
+                    </button>
+                </div>
+            </section>
 
             <!-- Thumb-Friendly Action Bar -->
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-3 gap-2.5">
                 <Button
                     type="button"
-                    variant="destructive"
-                    class="h-11"
+                    variant="outline"
+                    class="min-h-[48px] rounded-xl border-rose-300 bg-white font-semibold text-rose-700 hover:bg-rose-50 hover:text-rose-800"
                     @click="isRejectOpen = true"
                 >
                     <XCircle class="size-4" />
@@ -482,11 +574,11 @@ function togglePaymentStatus(): void {
                 </Button>
                 <Button
                     type="button"
-                    class="col-span-2 h-11 font-semibold"
+                    class="col-span-2 min-h-[48px] rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
                     :disabled="!canApprove || approveForm.processing"
                     @click="submitApprove"
                 >
-                    <CheckCircle2 class="size-4" />
+                    <CheckCircle2 class="size-5" />
                     {{
                         approveForm.processing
                             ? 'Memproses...'
@@ -496,35 +588,37 @@ function togglePaymentStatus(): void {
             </div>
         </template>
 
-        <!-- Active Loan View for status === 'disetujui' -->
+        <!-- Active Loan View for status ==='disetujui' -->
         <template v-else-if="penyewaan.status === 'disetujui'">
-            <Card>
-                <CardHeader class="p-4 pb-2">
-                    <CardTitle class="text-base">
-                        Unit Fisik Sedang Disewa
-                    </CardTitle>
-                </CardHeader>
-                <CardContent class="space-y-2 p-4 pt-2">
+            <section
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="text-sm font-bold text-slate-900">
+                    Unit Fisik Sedang Disewa
+                </h2>
+                <div class="space-y-2">
                     <div
                         v-for="u in penyewaan.units"
                         :key="u.id"
-                        class="flex items-center justify-between rounded-lg border px-3 py-2 text-xs"
+                        class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
                     >
-                        <span class="font-mono text-sm font-bold">
-                            {{ u.unit?.kode_aset ?? '-' }}
-                        </span>
-                        <Badge variant="outline" class="capitalize">
-                            Keluar: {{ u.kondisi_keluar }}
-                        </Badge>
+                        <AssetCodeTag
+                            :code="u.unit?.kode_aset ?? '-'"
+                            :color-hex="penyewaan.barang?.kategori?.kode_warna"
+                        />
+                        <StatusBadge
+                            :status="u.kondisi_keluar"
+                            :label="`Keluar: ${u.kondisi_keluar}`"
+                        />
                     </div>
-                </CardContent>
-            </Card>
+                </div>
+            </section>
 
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <Button
                     type="button"
                     variant="outline"
-                    class="h-11"
+                    class="min-h-[48px] rounded-xl border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50"
                     @click="togglePaymentStatus"
                 >
                     {{
@@ -533,18 +627,152 @@ function togglePaymentStatus(): void {
                             : 'Konfirmasi Sewa Lunas'
                     }}
                 </Button>
-                <Button as-child class="h-11 font-semibold">
+                <Button
+                    as-child
+                    class="min-h-[48px] rounded-xl bg-blue-600 font-bold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800"
+                >
                     <Link :href="pengembalianShow(penyewaan.id_penyewaan)">
-                        <PackageCheck class="size-4" />
+                        <PackageCheck class="size-5" />
                         Proses Pengembalian
                     </Link>
                 </Button>
             </div>
+
+            <!-- Cetak Struk Serah Terima -->
+            <section
+                class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Cetak Struk Serah Terima
+                    </h2>
+                    <span class="text-[11px] text-slate-500"
+                        >PDF Siap Cetak</span
+                    >
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <a
+                        :href="
+                            strukShow.url(penyewaan.id_penyewaan, {
+                                query: { format: 'thermal' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.98]"
+                    >
+                        <Printer class="size-4" />
+                        Struk Thermal
+                    </a>
+                    <a
+                        :href="
+                            strukShow.url(penyewaan.id_penyewaan, {
+                                query: { format: 'a5' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                    >
+                        <FileText class="size-4" />
+                        Bukti A5
+                    </a>
+                </div>
+            </section>
+        </template>
+
+        <!-- Completed Return View for status ==='dikembalikan' -->
+        <template v-else-if="penyewaan.status === 'dikembalikan'">
+            <section
+                v-if="penyewaan.units.length > 0"
+                class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <h2 class="text-sm font-bold text-slate-900">
+                    Unit Fisik Dikembalikan
+                </h2>
+                <div class="space-y-2">
+                    <div
+                        v-for="u in penyewaan.units"
+                        :key="u.id"
+                        class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5"
+                    >
+                        <AssetCodeTag
+                            :code="u.unit?.kode_aset ?? '-'"
+                            :color-hex="penyewaan.barang?.kategori?.kode_warna"
+                        />
+                        <StatusBadge
+                            :status="u.kondisi_kembali ?? u.kondisi_keluar"
+                            :label="`Kembali: ${u.kondisi_kembali ?? u.kondisi_keluar}`"
+                        />
+                    </div>
+                </div>
+            </section>
+
+            <section
+                v-if="penyewaan.pengembalian"
+                class="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-2xs"
+            >
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Tanggal Kembali Aktual</span>
+                    <span class="font-semibold text-slate-900 tabular-nums">
+                        {{ formatTanggal(penyewaan.pengembalian.tgl_kembali) }}
+                    </span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Denda Keterlambatan</span>
+                    <span class="font-bold text-slate-900">
+                        <CurrencyText
+                            :amount="penyewaan.pengembalian.total_denda"
+                        />
+                    </span>
+                </div>
+            </section>
+
+            <section
+                class="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-sm font-bold text-slate-900">
+                        Cetak Struk Pengembalian
+                    </h2>
+                    <span class="text-[11px] text-slate-500"
+                        >PDF Siap Cetak</span
+                    >
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <a
+                        :href="
+                            strukShow.url(penyewaan.id_penyewaan, {
+                                query: { format: 'thermal' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.98]"
+                    >
+                        <Printer class="size-4" />
+                        Struk Thermal
+                    </a>
+                    <a
+                        :href="
+                            strukShow.url(penyewaan.id_penyewaan, {
+                                query: { format: 'a5' },
+                            })
+                        "
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 active:scale-[0.98]"
+                    >
+                        <FileText class="size-4" />
+                        Bukti A5
+                    </a>
+                </div>
+            </section>
         </template>
 
         <!-- Reject Dialog -->
         <Dialog v-model:open="isRejectOpen">
-            <DialogContent class="sm:max-w-md">
+            <DialogContent class="border-slate-200 bg-white sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>Tolak Pengajuan Penyewaan</DialogTitle>
                     <DialogDescription>
@@ -562,16 +790,17 @@ function togglePaymentStatus(): void {
                             rows="3"
                             required
                             placeholder="Contoh: Unit sedang dalam jadwal kalibrasi / identitas penyewa belum diverifikasi."
-                            class="flex min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+                            class="flex min-h-24 w-full rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm shadow-2xs outline-none focus-visible:border-rose-500 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-rose-500/20"
                         />
                         <InputError
                             :message="rejectForm.errors.catatan_penolakan"
                         />
                     </div>
-                    <DialogFooter>
+                    <DialogFooter class="gap-2">
                         <Button
                             type="button"
                             variant="outline"
+                            class="min-h-[44px]"
                             @click="isRejectOpen = false"
                         >
                             Batal
@@ -579,6 +808,7 @@ function togglePaymentStatus(): void {
                         <Button
                             type="submit"
                             variant="destructive"
+                            class="min-h-[44px] bg-rose-600 text-white hover:bg-rose-700"
                             :disabled="rejectForm.processing"
                         >
                             {{

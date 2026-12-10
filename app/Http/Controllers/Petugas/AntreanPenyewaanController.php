@@ -112,7 +112,12 @@ class AntreanPenyewaanController extends Controller
 
         return redirect()
             ->route('petugas.antrean.index', ['tab' => 'disetujui'])
-            ->with('success', "Serah terima {$approved->kode_transaksi} berhasil dikonfirmasi.");
+            ->with('success', "Serah terima {$approved->kode_transaksi} berhasil dikonfirmasi.")
+            ->with('receipt_penyewaan', [
+                'id_penyewaan' => $approved->id_penyewaan,
+                'kode_transaksi' => $approved->kode_transaksi,
+                'type' => 'serah_terima',
+            ]);
     }
 
     public function reject(RejectPenyewaanRequest $request, Penyewaan $penyewaan): RedirectResponse

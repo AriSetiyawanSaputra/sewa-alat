@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * @property int $id_barang
@@ -19,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int $stok_total
  * @property int $stok_tersedia
  * @property string|null $deskripsi
+ * @property string|null $foto
+ * @property-read string|null $foto_url
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -27,6 +31,13 @@ class Barang extends Model
     protected $table = 'barang';
 
     protected $primaryKey = 'id_barang';
+
+    /**
+     * @var list<string>
+     */
+    protected $appends = [
+        'foto_url',
+    ];
 
     protected $fillable = [
         'id_kategori',
@@ -39,6 +50,7 @@ class Barang extends Model
         'stok_total',
         'stok_tersedia',
         'deskripsi',
+        'foto',
     ];
 
     /**
@@ -53,6 +65,20 @@ class Barang extends Model
             'stok_total' => 'integer',
             'stok_tersedia' => 'integer',
         ];
+    }
+
+    /**
+     * @return Attribute<string|null, never>
+     */
+    protected function fotoUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if (! is_string($this->foto) || $this->foto === '') {
+                return null;
+            }
+
+            return Storage::disk('public')->url($this->foto);
+        });
     }
 
     /**

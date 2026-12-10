@@ -168,6 +168,133 @@ test('admin can CRUD barang and boks stock is validated', function () {
     expect(Kategori::query()->find($kategori->id_kategori))->not->toBeNull();
 });
 
+test('admin can upload, replace, remove, and validate barang product photos', function () {
+    Storage::fake('public');
+
+    $admin = User::factory()->admin()->create();
+    $kategori = Kategori::query()->create([
+        'kode_kategori' => 'CAM',
+        'nama_kategori' => 'Kamera & Lensa',
+        'kode_warna' => '#059669',
+        'last_sequence' => 0,
+    ]);
+
+    // 1. Reject non-image file
+    $invalidFile = UploadedFile::fake()->create('spec.pdf', 100, 'application/pdf');
+    $this->actingAs($admin)
+        ->post(route('admin.barang.store'), [
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 250000,
+            'denda_per_hari' => 50000,
+            'foto' => $invalidFile,
+        ])
+        ->assertSessionHasErrors('foto');
+
+    // 2. Reject image exceeding 2MB (2048 KB)
+    $oversizedFile = UploadedFile::fake()->image('huge.jpg')->size(2500);
+    $this->actingAs($admin)
+        ->post(route('admin.barang.store'), [
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 250000,
+            'denda_per_hari' => 50000,
+            'foto' => $oversizedFile,
+        ])
+        ->assertSessionHasErrors('foto');
+
+    // 3. Create barang with valid product photo
+    $initialPhoto = UploadedFile::fake()->image('sony-a7c.jpg', 800, 600);
+    $this->actingAs($admin)
+        ->post(route('admin.barang.store'), [
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II',
+            'merk_model' => 'Sony ILCE-7CM2',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 250000,
+            'denda_per_hari' => 50000,
+            'deskripsi' => 'Kamera full-frame ringkas',
+            'foto' => $initialPhoto,
+        ])
+        ->assertRedirect(route('admin.barang.index'))
+        ->assertSessionHas('success');
+
+    $barang = Barang::query()->where('nama_barang', 'Sony A7C II')->firstOrFail();
+    $oldPath = $barang->foto;
+    expect($oldPath)->not->toBeNull();
+    expect($oldPath)->toStartWith('barang/');
+    expect($barang->foto_url)->not->toBeNull();
+    Storage::disk('public')->assertExists($oldPath);
+
+    // 4. Replace photo via multipart POST with _method=put -> stores new photo & deletes old photo
+    $replacementPhoto = UploadedFile::fake()->image('sony-a7c-v2.webp', 800, 600);
+    $this->actingAs($admin)
+        ->post(route('admin.barang.update', $barang), [
+            '_method' => 'put',
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II Updated',
+            'merk_model' => 'Sony ILCE-7CM2',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 275000,
+            'denda_per_hari' => 55000,
+            'foto' => $replacementPhoto,
+        ])
+        ->assertRedirect(route('admin.barang.index'))
+        ->assertSessionHas('success');
+
+    $barang->refresh();
+    $replacedPath = $barang->foto;
+    expect($replacedPath)->not->toBeNull();
+    expect($replacedPath)->not->toBe($oldPath);
+    Storage::disk('public')->assertMissing($oldPath);
+    Storage::disk('public')->assertExists($replacedPath);
+
+    // 5. Remove photo explicitly using hapus_foto=true without replacing
+    $this->actingAs($admin)
+        ->post(route('admin.barang.update', $barang), [
+            '_method' => 'put',
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II Updated',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 275000,
+            'denda_per_hari' => 55000,
+            'hapus_foto' => true,
+        ])
+        ->assertRedirect(route('admin.barang.index'));
+
+    $barang->refresh();
+    expect($barang->foto)->toBeNull();
+    expect($barang->foto_url)->toBeNull();
+    Storage::disk('public')->assertMissing($replacedPath);
+
+    // 6. Re-upload photo then delete barang -> stored file is cleaned up
+    $finalPhoto = UploadedFile::fake()->image('sony-final.png', 600, 450);
+    $this->actingAs($admin)
+        ->post(route('admin.barang.update', $barang), [
+            '_method' => 'put',
+            'id_kategori' => $kategori->id_kategori,
+            'nama_barang' => 'Sony A7C II Final',
+            'tipe_pelabelan' => 'unit',
+            'tarif_sewa_harian' => 275000,
+            'denda_per_hari' => 55000,
+            'foto' => $finalPhoto,
+        ])
+        ->assertRedirect(route('admin.barang.index'));
+
+    $barang->refresh();
+    $finalPath = $barang->foto;
+    expect($finalPath)->not->toBeNull();
+    Storage::disk('public')->assertExists($finalPath);
+
+    $this->actingAs($admin)
+        ->delete(route('admin.barang.destroy', $barang))
+        ->assertRedirect(route('admin.barang.index'));
+
+    Storage::disk('public')->assertMissing($finalPath);
+});
+
 test('unit barang auto-generates monotonic kode_aset, stores foto_awal, syncs stock, and preserves sequence on soft delete', function () {
     Storage::fake('public');
 
@@ -282,6 +409,52 @@ test('unit barang auto-generates monotonic kode_aset, stores foto_awal, syncs st
             'foto_awal' => $invalidFile,
         ])
         ->assertSessionHasErrors('foto_awal');
+});
+
+test('admin unit barang index exposes parent barang foto_url alongside unit foto_awal_url', function () {
+    Storage::fake('public');
+
+    $admin = User::factory()->admin()->create();
+    $kategori = Kategori::query()->create([
+        'kode_kategori' => 'CAM',
+        'nama_kategori' => 'Kamera & Lensa',
+        'kode_warna' => '#2563EB',
+        'last_sequence' => 1,
+    ]);
+
+    Storage::disk('public')->put('barang/seed-sony-a7-iv.jpg', 'fake-image');
+    $barang = Barang::query()->create([
+        'id_kategori' => $kategori->id_kategori,
+        'nama_barang' => 'Sony Alpha A7 IV',
+        'tipe_pelabelan' => 'unit',
+        'tarif_sewa_harian' => 350000,
+        'denda_per_hari' => 100000,
+        'stok_total' => 1,
+        'stok_tersedia' => 1,
+        'foto' => 'barang/seed-sony-a7-iv.jpg',
+    ]);
+
+    UnitBarang::query()->create([
+        'id_barang' => $barang->id_barang,
+        'kode_aset' => 'CAM-0001',
+        'lokasi_gudang' => 'Gudang Utama',
+        'kode_rak' => 'RAK-A01',
+        'status_unit' => 'tersedia',
+        'kondisi_fisik' => 'baik',
+        'foto_awal' => null,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.unit-barang.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Admin/UnitBarang/Index')
+            ->has('units.data', 1)
+            ->where('units.data.0.kode_aset', 'CAM-0001')
+            ->where('units.data.0.foto_awal_url', null)
+            ->where('units.data.0.barang.foto_url', Storage::disk('public')->url('barang/seed-sony-a7-iv.jpg'))
+            ->where('barangs.0.foto_url', Storage::disk('public')->url('barang/seed-sony-a7-iv.jpg'))
+        );
 });
 
 test('non-admin users cannot access admin master data CRUD endpoints', function () {

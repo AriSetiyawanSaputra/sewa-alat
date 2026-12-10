@@ -17,7 +17,7 @@ defineProps<{
 
 function cleanLabel(label: string): string {
     return label
-        .replace(/&laquo;\s*/g, '‹ ')
+        .replace(/&laquo;\s*/g, '‹')
         .replace(/\s*&raquo;/g, ' ›')
         .replace(/Previous/i, 'Sebelumnya')
         .replace(/Next/i, 'Berikutnya');
@@ -27,12 +27,16 @@ function cleanLabel(label: string): string {
 <template>
     <div
         v-if="total > 0"
-        class="flex flex-col items-center justify-between gap-3 border-t pt-4 sm:flex-row"
+        class="flex flex-col items-center justify-between gap-3 border-t border-slate-200 pt-4 sm:flex-row"
     >
-        <p class="text-xs text-muted-foreground">
-            Menampilkan <span class="font-medium">{{ from ?? 0 }}</span> -
-            <span class="font-medium">{{ to ?? 0 }}</span> dari
-            <span class="font-medium">{{ total }}</span> data
+        <p class="text-xs text-slate-500 tabular-nums">
+            Menampilkan
+            <span class="font-semibold text-slate-700">{{ from ?? 0 }}</span>
+            –
+            <span class="font-semibold text-slate-700">{{ to ?? 0 }}</span>
+            dari
+            <span class="font-semibold text-slate-700">{{ total }}</span>
+            data
         </p>
 
         <div v-if="links.length > 3" class="flex flex-wrap items-center gap-1">
@@ -42,7 +46,12 @@ function cleanLabel(label: string): string {
                     as-child
                     size="sm"
                     :variant="link.active ? 'default' : 'outline'"
-                    class="h-8 px-2.5 text-xs"
+                    class="h-8 rounded-lg px-2.5 text-xs tabular-nums"
+                    :class="
+                        link.active
+                            ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-blue-50/70 hover:text-blue-700'
+                    "
                 >
                     <Link :href="link.url" preserve-scroll preserve-state>
                         {{ cleanLabel(link.label) }}
@@ -53,7 +62,7 @@ function cleanLabel(label: string): string {
                     size="sm"
                     variant="outline"
                     disabled
-                    class="h-8 px-2.5 text-xs opacity-50"
+                    class="h-8 rounded-lg border-slate-200 bg-white px-2.5 text-xs text-slate-400 opacity-60"
                 >
                     {{ cleanLabel(link.label) }}
                 </Button>

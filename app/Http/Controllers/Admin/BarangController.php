@@ -65,7 +65,10 @@ class BarangController extends Controller
     {
         Gate::authorize('create', Barang::class);
 
-        $barang = $this->masterDataService->createBarang($request->validated());
+        $barang = $this->masterDataService->createBarang(
+            $request->validated(),
+            $request->file('foto'),
+        );
 
         return redirect()
             ->route('admin.barang.index')
@@ -76,7 +79,12 @@ class BarangController extends Controller
     {
         Gate::authorize('update', $barang);
 
-        $updated = $this->masterDataService->updateBarang($barang, $request->validated());
+        $updated = $this->masterDataService->updateBarang(
+            $barang,
+            $request->validated(),
+            $request->file('foto'),
+            $request->boolean('hapus_foto'),
+        );
 
         return redirect()
             ->route('admin.barang.index')
