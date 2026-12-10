@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             BarangUnitSeeder::class,
             Phase2ADemoSeeder::class,
             Phase2BDemoSeeder::class,
+            Phase2CDemoSeeder::class,
         ]);
     }
 }

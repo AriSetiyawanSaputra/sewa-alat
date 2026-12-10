@@ -25,8 +25,9 @@ class LaporanFilterRequest extends FormRequest
             'tgl_selesai' => ['nullable', 'date', 'after_or_equal:tgl_mulai'],
             'lokasi_gudang' => ['nullable', 'string', 'max:100'],
             'id_kategori' => ['nullable', 'integer', Rule::exists('kategori', 'id_kategori')],
-            'status_unit' => ['nullable', Rule::in(['tersedia', 'dipinjam', 'rusak', 'hilang'])],
+            'status_unit' => ['nullable', Rule::in(['tersedia', 'dipinjam', 'rusak', 'hilang', 'perawatan'])],
             'status_denda' => ['nullable', Rule::in(['belum_lunas', 'lunas'])],
+            'status' => ['nullable', Rule::in(['dijadwalkan', 'dalam_servis', 'selesai'])],
             'mode' => ['nullable', Rule::in(['stream', 'download'])],
         ];
     }

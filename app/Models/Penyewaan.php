@@ -30,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property string $status_deposit
  * @property string $denda_kerusakan
  * @property string $status
+ * @property bool $is_overdue
+ * @property Carbon|null $overdue_notified_date
  * @property string $keperluan
  * @property string|null $catatan_penolakan
  * @property Carbon|null $created_at
@@ -61,6 +63,8 @@ class Penyewaan extends Model
         'status_deposit',
         'denda_kerusakan',
         'status',
+        'is_overdue',
+        'overdue_notified_date',
         'keperluan',
         'catatan_penolakan',
     ];
@@ -81,6 +85,8 @@ class Penyewaan extends Model
             'total_biaya_sewa' => 'decimal:2',
             'nominal_deposit' => 'decimal:2',
             'denda_kerusakan' => 'decimal:2',
+            'is_overdue' => 'boolean',
+            'overdue_notified_date' => 'date',
         ];
     }
 

@@ -17,6 +17,7 @@ import {
     Store,
     Tags,
     Users,
+    Wrench,
 } from '@lucide/vue';
 import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -38,6 +39,7 @@ import { index as adminCetakStikerIndex } from '@/routes/admin/cetak-stiker';
 import { index as adminKategoriIndex } from '@/routes/admin/kategori';
 import { index as adminLaporanIndex } from '@/routes/admin/laporan';
 import { index as adminLogAktivitasIndex } from '@/routes/admin/log-aktivitas';
+import { index as adminMaintenanceIndex } from '@/routes/admin/maintenance';
 import { index as adminPaketBundlingIndex } from '@/routes/admin/paket-bundling';
 import { index as adminSettingsIndex } from '@/routes/admin/settings';
 import { index as adminUnitBarangIndex } from '@/routes/admin/unit-barang';
@@ -91,6 +93,11 @@ const navGroups = computed<NavGroup[]>(() => {
                         title: 'Unit Fisik',
                         href: adminUnitBarangIndex(),
                         icon: Boxes,
+                    },
+                    {
+                        title: 'Perawatan Aset',
+                        href: adminMaintenanceIndex(),
+                        icon: Wrench,
                     },
                     {
                         title: 'Paket Bundling',

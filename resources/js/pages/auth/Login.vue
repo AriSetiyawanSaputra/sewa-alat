@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import { QrCode, ShieldCheck, Sparkles, User as UserIcon } from '@lucide/vue';
 import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
@@ -12,7 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { register } from '@/routes';
+import { demoLogin, register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 
@@ -87,21 +87,20 @@ function submit(): void {
 }
 
 function loginAsDemo(account: (typeof demoAccounts)[number]): void {
-    if (form.processing || !props.demoMode) {
+    if (form.processing || activeDemoRole.value !== null || !props.demoMode) {
         return;
     }
 
     activeDemoRole.value = account.role;
-    form.email = account.email;
-    form.password = account.password;
-    form.remember = false;
-
-    form.post(store.url(), {
-        onFinish: () => {
-            activeDemoRole.value = null;
-            form.reset('password');
+    router.post(
+        demoLogin.url(),
+        { role: account.role },
+        {
+            onFinish: () => {
+                activeDemoRole.value = null;
+            },
         },
-    });
+    );
 }
 </script>
 

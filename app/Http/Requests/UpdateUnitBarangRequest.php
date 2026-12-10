@@ -40,7 +40,7 @@ class UpdateUnitBarangRequest extends FormRequest
             'nomor_seri' => ['nullable', 'string', 'max:100'],
             'lokasi_gudang' => ['required', 'string', 'max:100'],
             'kode_rak' => ['nullable', 'string', 'max:30'],
-            'status_unit' => ['required', Rule::in(['tersedia', 'dipinjam', 'rusak', 'hilang'])],
+            'status_unit' => ['required', Rule::in(['tersedia', 'dipinjam', 'rusak', 'hilang', 'perawatan'])],
             'kondisi_fisik' => ['required', Rule::in(['baik', 'rusak ringan', 'rusak berat'])],
             'foto_awal' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];

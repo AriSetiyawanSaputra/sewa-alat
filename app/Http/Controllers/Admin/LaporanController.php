@@ -5,19 +5,29 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LaporanFilterRequest;
 use App\Models\Kategori;
+use App\Models\MaintenanceLog;
 use App\Models\Pengembalian;
 use App\Models\Penyewaan;
 use App\Models\StockOpname;
 use App\Models\UnitBarang;
+use App\Models\User;
+use App\Services\ExportService;
+use App\Services\MaintenanceService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LaporanController extends Controller
 {
+    public function __construct(
+        private readonly ExportService $exportService,
+        private readonly MaintenanceService $maintenanceService,
+    ) {}
+
     public function index(): Response
     {
         $kategoris = Kategori::query()
@@ -46,10 +56,13 @@ class LaporanController extends Controller
             ->groupBy('status_unit')
             ->pluck('total', 'status_unit');
 
+        $roiAnalytics = $this->maintenanceService->buildUnitRoiAnalytics();
+
         return Inertia::render('Admin/Laporan/Index', [
             'kategoris' => $kategoris,
             'lokasiOptions' => $lokasiOptions,
             'opnames' => $opnames,
+            'roiAnalytics' => $roiAnalytics,
             'defaultPeriode' => [
                 'tgl_mulai' => now()->startOfMonth()->toDateString(),
                 'tgl_selesai' => now()->toDateString(),
@@ -58,12 +71,14 @@ class LaporanController extends Controller
                 'totalTransaksi' => Penyewaan::query()->where('status', '!=', 'ditolak')->count(),
                 'pendapatanLunas' => (float) Penyewaan::query()->where('status_pembayaran', 'lunas')->sum('total_biaya_sewa'),
                 'pendapatanBelumBayar' => (float) Penyewaan::query()->where('status', '!=', 'ditolak')->where('status_pembayaran', 'belum_bayar')->sum('total_biaya_sewa'),
-                'totalDendaLunas' => (float) Pengembalian::query()->where('status_denda', 'lunas')->sum('total_denda'),
-                'totalDendaBelumLunas' => (float) Pengembalian::query()->where('status_denda', 'belum_lunas')->sum('total_denda'),
+                'totalDendaLunas' => (float) Pengembalian::query()->where('status_denda', 'lunas')->sum(DB::raw('total_denda + denda_kerusakan')),
+                'totalDendaBelumLunas' => (float) Pengembalian::query()->where('status_denda', 'belum_lunas')->sum(DB::raw('total_denda + denda_kerusakan')),
                 'unitTersedia' => (int) ($unitCounts['tersedia'] ?? 0),
                 'unitDipinjam' => (int) ($unitCounts['dipinjam'] ?? 0),
+                'unitPerawatan' => (int) ($unitCounts['perawatan'] ?? 0),
                 'unitRusak' => (int) ($unitCounts['rusak'] ?? 0),
                 'unitHilang' => (int) ($unitCounts['hilang'] ?? 0),
+                'totalBiayaServis' => (float) MaintenanceLog::query()->sum('biaya'),
             ],
         ]);
     }
@@ -224,5 +239,37 @@ class LaporanController extends Controller
         return $request->string('mode')->toString() === 'download'
             ? $pdf->download($filename)
             : $pdf->stream($filename);
+    }
+
+    public function pendapatanSewaCsv(LaporanFilterRequest $request): StreamedResponse
+    {
+        /** @var User|null $actor */
+        $actor = $request->user();
+
+        return $this->exportService->exportPendapatanSewaCsv($request->validated(), $actor);
+    }
+
+    public function dendaCsv(LaporanFilterRequest $request): StreamedResponse
+    {
+        /** @var User|null $actor */
+        $actor = $request->user();
+
+        return $this->exportService->exportDendaCsv($request->validated(), $actor);
+    }
+
+    public function inventarisAsetCsv(LaporanFilterRequest $request): StreamedResponse
+    {
+        /** @var User|null $actor */
+        $actor = $request->user();
+
+        return $this->exportService->exportInventarisAsetCsv($request->validated(), $actor);
+    }
+
+    public function maintenanceCsv(LaporanFilterRequest $request): StreamedResponse
+    {
+        /** @var User|null $actor */
+        $actor = $request->user();
+
+        return $this->exportService->exportMaintenanceCsv($request->validated(), $actor);
     }
 }

@@ -3,20 +3,25 @@
 namespace App\Providers;
 
 use App\Models\InspeksiUnit;
+use App\Models\MaintenanceLog;
 use App\Models\Pengembalian;
 use App\Models\Penyewaan;
 use App\Models\Setting;
 use App\Models\UnitBarang;
 use App\Models\User;
 use App\Observers\InspeksiUnitObserver;
+use App\Observers\MaintenanceLogObserver;
 use App\Observers\PengembalianObserver;
 use App\Observers\PenyewaanObserver;
 use App\Observers\SettingObserver;
 use App\Observers\UnitBarangObserver;
 use App\Observers\UserObserver;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -37,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->registerObservers();
+        $this->configureRateLimiting();
     }
 
     /**
@@ -50,6 +56,35 @@ class AppServiceProvider extends ServiceProvider
         Setting::observe(SettingObserver::class);
         InspeksiUnit::observe(InspeksiUnitObserver::class);
         User::observe(UserObserver::class);
+        MaintenanceLog::observe(MaintenanceLogObserver::class);
+    }
+
+    /**
+     * Configure production-hardening rate limiters for critical endpoints.
+     */
+    protected function configureRateLimiting(): void
+    {
+        RateLimiter::for('demo-login', function (Request $request): Limit {
+            return Limit::perMinute(10)->by((string) $request->ip());
+        });
+
+        RateLimiter::for('rental-checkout', function (Request $request): Limit {
+            $key = $request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(10)->by($key);
+        });
+
+        RateLimiter::for('private-uploads', function (Request $request): Limit {
+            $key = $request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(15)->by($key);
+        });
+
+        RateLimiter::for('database-backup', function (Request $request): Limit {
+            $key = $request->user()?->id ? 'user:'.$request->user()->id : 'ip:'.$request->ip();
+
+            return Limit::perMinute(5)->by($key);
+        });
     }
 
     /**

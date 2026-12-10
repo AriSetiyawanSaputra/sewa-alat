@@ -219,6 +219,7 @@ class PengembalianService
 
             $penyewaanUpdates = [
                 'status' => 'dikembalikan',
+                'is_overdue' => false,
                 'denda_kerusakan' => $dendaKerusakan,
             ];
             if (($data['status_pembayaran'] ?? null) === 'lunas') {

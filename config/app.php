@@ -51,7 +51,7 @@ return [
     |
     */
 
-    'demo_mode' => (bool) env('APP_DEMO_MODE', true),
+    'demo_mode' => (bool) env('APP_DEMO_MODE', false),
 
     /*
     |--------------------------------------------------------------------------

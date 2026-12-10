@@ -3,6 +3,8 @@ import { Head, useForm } from '@inertiajs/vue3';
 import {
     Building2,
     CreditCard,
+    Database,
+    Download,
     Image as ImageIcon,
     Save,
     SlidersHorizontal,
@@ -15,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
+import { download as backupDownload } from '@/routes/admin/backup';
 import { index, update } from '@/routes/admin/settings';
 import type { AppSettings } from '@/types/auth';
 
@@ -492,6 +495,39 @@ function submit(): void {
                         placeholder="Catatan ketentuan pengembalian & ucapan terima kasih di bagian bawah struk"
                     />
                     <InputError :message="form.errors.footer_struk" />
+                </div>
+
+                <!-- Pure-PHP Database Backup Card -->
+                <div
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4"
+                >
+                    <div class="flex items-start gap-3">
+                        <div
+                            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white"
+                        >
+                            <Database class="size-4.5" />
+                        </div>
+                        <div>
+                            <p class="text-sm font-semibold text-slate-900">
+                                Backup Database (.sql) Pure-PHP
+                            </p>
+                            <p class="text-xs text-slate-600">
+                                Unduh dump SQL penuh berbasis PDO murni (ramah
+                                cPanel shared hosting tanpa shell).
+                            </p>
+                        </div>
+                    </div>
+                    <Button
+                        as-child
+                        type="button"
+                        size="sm"
+                        class="bg-blue-600 text-white hover:bg-blue-700"
+                    >
+                        <a :href="backupDownload.url()">
+                            <Download class="size-4" />
+                            Unduh Backup (.sql)
+                        </a>
+                    </Button>
                 </div>
             </section>
 

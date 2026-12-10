@@ -1,14 +1,17 @@
 <?php
 
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Admin\BarangController;
 use App\Http\Controllers\Admin\KategoriController;
 use App\Http\Controllers\Admin\LaporanController;
 use App\Http\Controllers\Admin\LogAktivitasController;
+use App\Http\Controllers\Admin\MaintenanceController;
 use App\Http\Controllers\Admin\PaketBundlingController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\StikerQrController;
 use App\Http\Controllers\Admin\UnitBarangController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Auth\DemoLoginController;
 use App\Http\Controllers\AvailabilityController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KycController;
@@ -28,6 +31,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicCatalogController::class, 'index'])->name('home');
 Route::get('katalog/{barang}/ketersediaan', [AvailabilityController::class, 'barang'])->name('katalog.ketersediaan');
+Route::post('demo-login', [DemoLoginController::class, 'store'])
+    ->middleware(['guest', 'throttle:demo-login'])
+    ->name('demo-login');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('private-files/bukti-bayar/{penyewaan}', [PrivateFileController::class, 'buktiBayar'])
@@ -35,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('private-files/kyc/{user}', [PrivateFileController::class, 'kyc'])
         ->name('private-files.kyc');
     Route::post('kyc/submit', [KycController::class, 'submit'])
+        ->middleware('throttle:private-uploads')
         ->name('kyc.submit');
     Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])
         ->name('notifications.read-all');
@@ -84,9 +91,22 @@ Route::middleware(['auth', 'verified', 'role:admin'])->group(function () {
 
     Route::get('laporan', [LaporanController::class, 'index'])->name('admin.laporan.index');
     Route::get('laporan/pendapatan-sewa', [LaporanController::class, 'pendapatanSewa'])->name('admin.laporan.pendapatan-sewa');
+    Route::get('laporan/pendapatan-sewa/csv', [LaporanController::class, 'pendapatanSewaCsv'])->name('admin.laporan.pendapatan-sewa.csv');
     Route::get('laporan/denda', [LaporanController::class, 'denda'])->name('admin.laporan.denda');
+    Route::get('laporan/denda/csv', [LaporanController::class, 'dendaCsv'])->name('admin.laporan.denda.csv');
     Route::get('laporan/inventaris-aset', [LaporanController::class, 'inventarisAset'])->name('admin.laporan.inventaris-aset');
+    Route::get('laporan/inventaris-aset/csv', [LaporanController::class, 'inventarisAsetCsv'])->name('admin.laporan.inventaris-aset.csv');
+    Route::get('laporan/maintenance/csv', [LaporanController::class, 'maintenanceCsv'])->name('admin.laporan.maintenance.csv');
     Route::get('laporan/berita-acara-opname/{stockOpname}', [LaporanController::class, 'beritaAcaraOpname'])->name('admin.laporan.berita-acara-opname');
+
+    Route::get('maintenance', [MaintenanceController::class, 'index'])->name('admin.maintenance.index');
+    Route::post('maintenance', [MaintenanceController::class, 'store'])->name('admin.maintenance.store');
+    Route::patch('maintenance/{maintenanceLog}/start', [MaintenanceController::class, 'start'])->name('admin.maintenance.start');
+    Route::patch('maintenance/{maintenanceLog}/complete', [MaintenanceController::class, 'complete'])->name('admin.maintenance.complete');
+
+    Route::get('admin/backup/download', [BackupController::class, 'download'])
+        ->middleware('throttle:database-backup')
+        ->name('admin.backup.download');
 
     Route::get('log-aktivitas', [LogAktivitasController::class, 'index'])->name('admin.log-aktivitas.index');
 
@@ -129,8 +149,11 @@ Route::middleware(['auth', 'verified', 'role:penyewa'])->group(function () {
     Route::get('katalog', [KatalogController::class, 'index'])->name('penyewa.katalog.index');
     Route::get('penyewaan-saya', [PenyewaanController::class, 'index'])->name('penyewa.penyewaan.index');
     Route::get('ajukan-sewa', [PenyewaanController::class, 'create'])->name('penyewa.penyewaan.create');
-    Route::post('ajukan-sewa', [PenyewaanController::class, 'store'])->name('penyewa.penyewaan.store');
+    Route::post('ajukan-sewa', [PenyewaanController::class, 'store'])
+        ->middleware('throttle:rental-checkout')
+        ->name('penyewa.penyewaan.store');
     Route::post('penyewaan-saya/{penyewaan}/bukti-bayar', [PenyewaanController::class, 'uploadBuktiBayar'])
+        ->middleware('throttle:private-uploads')
         ->name('penyewa.penyewaan.bukti-bayar');
 });
 

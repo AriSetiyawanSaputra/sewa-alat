@@ -19,7 +19,7 @@ const normalizedStatus = computed(() =>
 );
 
 const statusMap: Record<string, { tone: Tone; defaultLabel: string }> = {
-    // Amber: Menunggu / Belum Bayar / Rusak Ringan / Berjalan / Menunggu Verifikasi KYC
+    // Amber: Menunggu / Belum Bayar / Rusak Ringan / Berjalan / Perawatan / Menunggu Verifikasi KYC
     menunggu: { tone: 'amber', defaultLabel: 'Menunggu' },
     menunggu_verifikasi: { tone: 'amber', defaultLabel: 'Menunggu Verifikasi' },
     belum_lengkap: { tone: 'amber', defaultLabel: 'KYC Belum Lengkap' },
@@ -27,6 +27,9 @@ const statusMap: Record<string, { tone: Tone; defaultLabel: string }> = {
     belum_lunas: { tone: 'amber', defaultLabel: 'Belum Lunas' },
     rusak_ringan: { tone: 'amber', defaultLabel: 'Rusak Ringan' },
     berjalan: { tone: 'amber', defaultLabel: 'Berjalan' },
+    perawatan: { tone: 'amber', defaultLabel: 'Perawatan' },
+    dijadwalkan: { tone: 'amber', defaultLabel: 'Dijadwalkan' },
+    dalam_servis: { tone: 'amber', defaultLabel: 'Dalam Servis' },
 
     // Blue: Disewa / Disetujui / Aktif / Dipinjam
     disewa: { tone: 'blue', defaultLabel: 'Disewa' },

@@ -75,4 +75,12 @@ class UnitBarang extends Model
     {
         return $this->hasMany(StockOpnameDetail::class, 'id_unit', 'id_unit');
     }
+
+    /**
+     * @return HasMany<MaintenanceLog, $this>
+     */
+    public function maintenanceLogs(): HasMany
+    {
+        return $this->hasMany(MaintenanceLog::class, 'unit_barang_id', 'id_unit');
+    }
 }

@@ -100,29 +100,29 @@
 ## FASE 2C — Analitik Pemilik & Ketangguhan Produksi cPanel
 
 ### 2C.1. Log Perawatan/Servis Aset & ROI per Unit
-- [ ] Buat migration tabel `maintenance_logs` (`unit_barang_id`, `tanggal_masuk`, `tanggal_selesai`, `jenis_kerusakan`, `vendor`, `biaya`, `status`, `catatan`) + Model `MaintenanceLog`.
-- [ ] Buat `MaintenanceService` & `Admin\MaintenanceController`:
-  - [ ] Saat log servis baru dibuat → status `unit_barang` otomatis menjadi `perawatan`.
-  - [ ] Saat log servis diselesaikan → status `unit_barang` otomatis kembali `tersedia`.
-- [ ] Tambahkan halaman Vue `Admin/Maintenance/Index.vue` dan kartu/tabel **Ringkasan ROI per Unit** (Total Pendapatan Sewa vs Total Biaya Servis) pada Laporan Admin.
+- [x] Buat migration tabel `maintenance_logs` (`unit_barang_id`, `tanggal_masuk`, `tanggal_selesai`, `jenis_kerusakan`, `vendor`, `biaya`, `status`, `catatan`) + Model `MaintenanceLog`.
+- [x] Buat `MaintenanceService` & `Admin\MaintenanceController`:
+  - [x] Saat log servis baru dibuat → status `unit_barang` otomatis menjadi `perawatan`.
+  - [x] Saat log servis diselesaikan → status `unit_barang` otomatis kembali `tersedia`.
+- [x] Tambahkan halaman Vue `Admin/Maintenance/Index.vue` dan kartu/tabel **Ringkasan ROI per Unit** (Total Pendapatan Sewa vs Total Biaya Servis) pada Laporan Admin.
 
 ### 2C.2. Ekspor Laporan CSV & Backup Database Pure-PHP
-- [ ] Tambahkan endpoint & tombol **Unduh CSV** (streamed UTF-8 BOM untuk Excel) di Pusat Laporan Admin untuk: Pendapatan Sewa, Denda, Inventaris, dan Maintenance.
-- [ ] Buat `PurePhpBackupService` menggunakan PDO murni (`SHOW TABLES`, `SHOW CREATE TABLE`, chunked `INSERT INTO`) tanpa fungsi shell.
-- [ ] Buat endpoint `GET /admin/backup/download` khusus role `admin` yang mengunduh file `sewaalat_backup_YYYYMMDD_HHMMSS.sql` dan mencatat aksi ke `log_aktivitas`.
+- [x] Tambahkan endpoint & tombol **Unduh CSV** (streamed UTF-8 BOM untuk Excel) di Pusat Laporan Admin untuk: Pendapatan Sewa, Denda, Inventaris, dan Maintenance.
+- [x] Buat `PurePhpBackupService` menggunakan PDO murni (`SHOW TABLES`, `SHOW CREATE TABLE`, chunked `INSERT INTO`) tanpa fungsi shell.
+- [x] Buat endpoint `GET /admin/backup/download` khusus role `admin` yang mengunduh file `sewaalat_backup_YYYYMMDD_HHMMSS.sql` dan mencatat aksi ke `log_aktivitas`.
 
 ### 2C.3. Keamanan Produksi & Otomatisasi Cron Job cPanel
-- [ ] Terapkan *Rate Limiting* pada route `POST /login` (5/menit) dan `POST /sewa` (10/menit).
-- [ ] Pastikan tombol 1-Klik Demo Login di `Login.vue` hanya tampil jika `APP_DEMO_MODE=true`.
-- [ ] Buat Artisan Command `sewa:cek-keterlambatan` untuk menandai transaksi yang melewati `tgl_kembali_rencana` dan mengirim notifikasi in-app otomatis, lalu daftarkan di scheduler harian (`routes/console.php`).
+- [x] Terapkan *Rate Limiting* pada route `POST /login` (5/menit) dan `POST /sewa` (10/menit).
+- [x] Pastikan tombol 1-Klik Demo Login di `Login.vue` hanya tampil jika `APP_DEMO_MODE=true`.
+- [x] Buat Artisan Command `sewa:cek-keterlambatan` untuk menandai transaksi yang melewati `tgl_kembali_rencana` dan mengirim notifikasi in-app otomatis, lalu daftarkan di scheduler harian (`routes/console.php`).
 
 ### 2C.4. Seeder, Verifikasi Akhir, & Deployment cPanel
-- [ ] Perbarui seeder: 1 unit fisik berstatus `perawatan` beserta catatan di `maintenance_logs`, dan 1 transaksi melewati tenggat untuk demo pengingat WA & keterlambatan.
-- [ ] Tulis Feature Test:
-  - [ ] Perubahan status otomatis `unit_barang` saat log servis dibuat dan diselesaikan.
-  - [ ] Ekspor CSV & Backup `.sql` Pure-PHP mengembalikan HTTP `200` dengan konten valid untuk Admin, dan `403` untuk non-Admin.
-  - [ ] Command `sewa:cek-keterlambatan` berjalan tanpa error.
-- [ ] Jalankan verifikasi penuh: `php artisan test` & `npm run build` lulus 100%.
+- [x] Perbarui seeder: 1 unit fisik berstatus `perawatan` beserta catatan di `maintenance_logs`, dan 1 transaksi melewati tenggat untuk demo pengingat WA & keterlambatan.
+- [x] Tulis Feature Test:
+  - [x] Perubahan status otomatis `unit_barang` saat log servis dibuat dan diselesaikan.
+  - [x] Ekspor CSV & Backup `.sql` Pure-PHP mengembalikan HTTP `200` dengan konten valid untuk Admin, dan `403` untuk non-Admin.
+  - [x] Command `sewa:cek-keterlambatan` berjalan tanpa error.
+- [x] Jalankan verifikasi penuh: `php artisan test` & `npm run build` lulus 100%.
 - [ ] **Checklist Update ke cPanel (`sewaalat.my.id`):**
   1. Upload kode terbaru ke `~/sewaalat/` dan folder `public/build/` baru ke `~/public_html/sewaalat.my.id/build/`.
   2. Jalankan di Terminal cPanel:

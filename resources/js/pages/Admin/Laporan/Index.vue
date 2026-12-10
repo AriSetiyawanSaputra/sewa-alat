@@ -4,12 +4,16 @@ import {
     AlertTriangle,
     Boxes,
     ClipboardCheck,
+    Database,
     Download,
     ExternalLink,
     FileBarChart2,
+    FileSpreadsheet,
     FileText,
     ShieldAlert,
+    TrendingUp,
     Wallet,
+    Wrench,
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AssetCodeTag from '@/components/shared/AssetCodeTag.vue';
@@ -19,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { dashboard } from '@/routes';
+import { download as backupDownload } from '@/routes/admin/backup';
 import {
     beritaAcaraOpname,
     denda,
@@ -26,6 +31,10 @@ import {
     inventarisAset,
     pendapatanSewa,
 } from '@/routes/admin/laporan';
+import { csv as dendaCsv } from '@/routes/admin/laporan/denda';
+import { csv as inventarisAsetCsv } from '@/routes/admin/laporan/inventaris-aset';
+import { csv as maintenanceCsv } from '@/routes/admin/laporan/maintenance';
+import { csv as pendapatanSewaCsv } from '@/routes/admin/laporan/pendapatan-sewa';
 import { formatTanggal } from '@/utils/format';
 
 type KategoriOption = {
@@ -46,10 +55,35 @@ type OpnameSummary = {
     petugas: { name: string } | null;
 };
 
+type RoiRow = {
+    id_unit: number;
+    kode_aset: string;
+    nama_barang: string;
+    kode_kategori: string;
+    kode_warna: string;
+    lokasi_gudang: string;
+    status_unit: string;
+    frekuensi_sewa: number;
+    pendapatan_sewa: number;
+    frekuensi_servis: number;
+    biaya_servis: number;
+    margin_bersih: number;
+    roi_persen: number | null;
+};
+
 const props = defineProps<{
     kategoris: KategoriOption[];
     lokasiOptions: string[];
     opnames: OpnameSummary[];
+    roiAnalytics?: {
+        rows: RoiRow[];
+        totals: {
+            total_pendapatan: number;
+            total_biaya_servis: number;
+            total_margin_bersih: number;
+            total_servis: number;
+        };
+    };
     defaultPeriode: {
         tgl_mulai: string;
         tgl_selesai: string;
@@ -62,8 +96,10 @@ const props = defineProps<{
         totalDendaBelumLunas: number;
         unitTersedia: number;
         unitDipinjam: number;
+        unitPerawatan?: number;
         unitRusak: number;
         unitHilang: number;
+        totalBiayaServis?: number;
     };
 }>();
 
@@ -86,6 +122,10 @@ const dendaStatus = ref('');
 const asetLokasi = ref('');
 const asetKategori = ref('');
 const asetStatus = ref('');
+
+const maintMulai = ref(props.defaultPeriode.tgl_mulai);
+const maintSelesai = ref(props.defaultPeriode.tgl_selesai);
+const maintStatus = ref('');
 
 function buildQuery(
     baseUrl: string,
@@ -115,6 +155,12 @@ const pendapatanDownloadUrl = computed(() =>
         mode: 'download',
     }),
 );
+const pendapatanCsvUrl = computed(() =>
+    buildQuery(pendapatanSewaCsv.url(), {
+        tgl_mulai: pendapatanMulai.value,
+        tgl_selesai: pendapatanSelesai.value,
+    }),
+);
 
 const dendaStreamUrl = computed(() =>
     buildQuery(denda.url(), {
@@ -132,6 +178,13 @@ const dendaDownloadUrl = computed(() =>
         mode: 'download',
     }),
 );
+const dendaCsvUrl = computed(() =>
+    buildQuery(dendaCsv.url(), {
+        tgl_mulai: dendaMulai.value,
+        tgl_selesai: dendaSelesai.value,
+        status_denda: dendaStatus.value,
+    }),
+);
 
 const asetStreamUrl = computed(() =>
     buildQuery(inventarisAset.url(), {
@@ -147,6 +200,20 @@ const asetDownloadUrl = computed(() =>
         id_kategori: asetKategori.value,
         status_unit: asetStatus.value,
         mode: 'download',
+    }),
+);
+const asetCsvUrl = computed(() =>
+    buildQuery(inventarisAsetCsv.url(), {
+        lokasi_gudang: asetLokasi.value,
+        id_kategori: asetKategori.value,
+        status_unit: asetStatus.value,
+    }),
+);
+const maintCsvUrl = computed(() =>
+    buildQuery(maintenanceCsv.url(), {
+        tgl_mulai: maintMulai.value,
+        tgl_selesai: maintSelesai.value,
+        status: maintStatus.value,
     }),
 );
 </script>
@@ -355,7 +422,9 @@ const asetDownloadUrl = computed(() =>
                     </div>
                 </div>
 
-                <div class="mt-5 flex gap-2 border-t border-slate-100 pt-4">
+                <div
+                    class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
+                >
                     <Button
                         as-child
                         size="sm"
@@ -367,7 +436,7 @@ const asetDownloadUrl = computed(() =>
                             rel="noopener noreferrer"
                         >
                             <FileBarChart2 class="size-4" />
-                            Pratinjau PDF
+                            PDF
                             <ExternalLink class="size-3" />
                         </a>
                     </Button>
@@ -380,6 +449,17 @@ const asetDownloadUrl = computed(() =>
                         <a :href="pendapatanDownloadUrl">
                             <Download class="size-4" />
                             Unduh
+                        </a>
+                    </Button>
+                    <Button
+                        as-child
+                        size="sm"
+                        variant="outline"
+                        class="border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100"
+                    >
+                        <a :href="pendapatanCsvUrl">
+                            <FileSpreadsheet class="size-4" />
+                            CSV
                         </a>
                     </Button>
                 </div>
@@ -457,7 +537,9 @@ const asetDownloadUrl = computed(() =>
                     </div>
                 </div>
 
-                <div class="mt-5 flex gap-2 border-t border-slate-100 pt-4">
+                <div
+                    class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
+                >
                     <Button
                         as-child
                         size="sm"
@@ -469,7 +551,7 @@ const asetDownloadUrl = computed(() =>
                             rel="noopener noreferrer"
                         >
                             <FileBarChart2 class="size-4" />
-                            Pratinjau PDF
+                            PDF
                             <ExternalLink class="size-3" />
                         </a>
                     </Button>
@@ -482,6 +564,17 @@ const asetDownloadUrl = computed(() =>
                         <a :href="dendaDownloadUrl">
                             <Download class="size-4" />
                             Unduh
+                        </a>
+                    </Button>
+                    <Button
+                        as-child
+                        size="sm"
+                        variant="outline"
+                        class="border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100"
+                    >
+                        <a :href="dendaCsvUrl">
+                            <FileSpreadsheet class="size-4" />
+                            CSV
                         </a>
                     </Button>
                 </div>
@@ -554,6 +647,7 @@ const asetDownloadUrl = computed(() =>
                                 <option value="">Semua Status</option>
                                 <option value="tersedia">Tersedia</option>
                                 <option value="dipinjam">Dipinjam</option>
+                                <option value="perawatan">Perawatan</option>
                                 <option value="rusak">Rusak</option>
                                 <option value="hilang">Hilang</option>
                             </select>
@@ -561,7 +655,9 @@ const asetDownloadUrl = computed(() =>
                     </div>
                 </div>
 
-                <div class="mt-5 flex gap-2 border-t border-slate-100 pt-4">
+                <div
+                    class="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4"
+                >
                     <Button
                         as-child
                         size="sm"
@@ -573,7 +669,7 @@ const asetDownloadUrl = computed(() =>
                             rel="noopener noreferrer"
                         >
                             <FileBarChart2 class="size-4" />
-                            Pratinjau PDF
+                            PDF
                             <ExternalLink class="size-3" />
                         </a>
                     </Button>
@@ -588,7 +684,260 @@ const asetDownloadUrl = computed(() =>
                             Unduh
                         </a>
                     </Button>
+                    <Button
+                        as-child
+                        size="sm"
+                        variant="outline"
+                        class="border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100"
+                    >
+                        <a :href="asetCsvUrl">
+                            <FileSpreadsheet class="size-4" />
+                            CSV
+                        </a>
+                    </Button>
                 </div>
+            </div>
+        </div>
+
+        <!-- Maintenance CSV Export & Pure-PHP SQL Backup Utilities -->
+        <div class="grid gap-6 lg:grid-cols-2">
+            <!-- 4. Laporan Biaya Perawatan / Servis (CSV) -->
+            <div
+                class="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm"
+            >
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <div
+                            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600"
+                        >
+                            <Wrench class="size-4.5" />
+                        </div>
+                        <div>
+                            <h2 class="text-base font-semibold text-slate-900">
+                                4. Biaya Perawatan &amp; Servis Aset (CSV)
+                            </h2>
+                            <p class="text-xs text-slate-500">
+                                Ekspor riwayat servis &amp; total biaya
+                                perbaikan siap buka di Excel (UTF-8 BOM).
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                        <div class="grid gap-1">
+                            <Label
+                                for="maint-mulai"
+                                class="text-xs text-slate-600"
+                            >
+                                Dari Tanggal
+                            </Label>
+                            <Input
+                                id="maint-mulai"
+                                v-model="maintMulai"
+                                type="date"
+                                class="bg-slate-50/70"
+                            />
+                        </div>
+                        <div class="grid gap-1">
+                            <Label
+                                for="maint-selesai"
+                                class="text-xs text-slate-600"
+                            >
+                                Sampai Tanggal
+                            </Label>
+                            <Input
+                                id="maint-selesai"
+                                v-model="maintSelesai"
+                                type="date"
+                                class="bg-slate-50/70"
+                            />
+                        </div>
+                        <div class="grid gap-1">
+                            <Label
+                                for="maint-status"
+                                class="text-xs text-slate-600"
+                            >
+                                Status Servis
+                            </Label>
+                            <select
+                                id="maint-status"
+                                v-model="maintStatus"
+                                class="flex h-9 w-full rounded-md border border-slate-200 bg-slate-50/70 px-3 text-sm text-slate-900"
+                            >
+                                <option value="">Semua</option>
+                                <option value="dalam_servis">
+                                    Dalam Servis
+                                </option>
+                                <option value="dijadwalkan">Dijadwalkan</option>
+                                <option value="selesai">Selesai</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    class="mt-4 flex items-center justify-between border-t border-slate-100 pt-4"
+                >
+                    <span class="text-xs text-slate-500">
+                        Total biaya servis:
+                        <strong class="text-rose-700">
+                            <CurrencyText
+                                :amount="summary.totalBiayaServis ?? 0"
+                            />
+                        </strong>
+                    </span>
+                    <Button
+                        as-child
+                        size="sm"
+                        class="bg-blue-600 text-white hover:bg-blue-700"
+                    >
+                        <a :href="maintCsvUrl">
+                            <FileSpreadsheet class="size-4" />
+                            Ekspor CSV Perawatan
+                        </a>
+                    </Button>
+                </div>
+            </div>
+
+            <!-- 5. Backup Database Pure-PHP (.sql) -->
+            <div
+                class="flex flex-col justify-between rounded-xl border border-blue-200/80 bg-gradient-to-br from-white via-white to-blue-50/60 p-5 shadow-sm"
+            >
+                <div class="space-y-2.5">
+                    <div class="flex items-center gap-2.5">
+                        <div
+                            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-sm"
+                        >
+                            <Database class="size-4.5" />
+                        </div>
+                        <div>
+                            <h2 class="text-base font-semibold text-slate-900">
+                                Backup Database (.sql) Pure-PHP
+                            </h2>
+                            <p class="text-xs text-slate-500">
+                                100% kompatibel cPanel shared hosting (PDO murni
+                                tanpa shell/mysqldump).
+                            </p>
+                        </div>
+                    </div>
+                    <p class="text-xs leading-relaxed text-slate-600">
+                        Unduh salinan lengkap seluruh struktur tabel dan data
+                        database SewaAlat secara aman. Setiap aktivitas unduhan
+                        otomatis tercatat pada Audit Trail
+                        (<code>log_aktivitas</code>).
+                    </p>
+                </div>
+
+                <div
+                    class="mt-4 flex items-center justify-between border-t border-blue-100 pt-4"
+                >
+                    <span class="text-[11px] font-medium text-blue-700">
+                        Khusus Administrator · Rate-limited
+                    </span>
+                    <Button
+                        as-child
+                        size="sm"
+                        class="bg-blue-600 text-white shadow-sm hover:bg-blue-700"
+                    >
+                        <a :href="backupDownload.url()">
+                            <Download class="size-4" />
+                            Unduh Backup Database (.sql)
+                        </a>
+                    </Button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ringkasan ROI per Unit -->
+        <div
+            v-if="roiAnalytics && roiAnalytics.rows.length > 0"
+            class="rounded-xl border border-slate-200/80 bg-white shadow-sm"
+        >
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4"
+            >
+                <div class="flex items-center gap-3">
+                    <div
+                        class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"
+                    >
+                        <TrendingUp class="size-4.5" />
+                    </div>
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900">
+                            Ringkasan ROI per Unit (Pendapatan Sewa vs Biaya
+                            Servis)
+                        </h2>
+                        <p class="text-xs text-slate-500">
+                            Evaluasi profitabilitas setiap unit fisik untuk
+                            keputusan peremajaan aset.
+                        </p>
+                    </div>
+                </div>
+                <span class="text-xs font-semibold text-blue-700 tabular-nums">
+                    Margin Total:
+                    <CurrencyText
+                        :amount="roiAnalytics.totals.total_margin_bersih"
+                    />
+                </span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead
+                        class="border-b border-slate-200 bg-slate-50/80 text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                    >
+                        <tr>
+                            <th class="px-5 py-3">Unit Aset</th>
+                            <th class="px-5 py-3">Status</th>
+                            <th class="px-5 py-3 text-right">Pendapatan</th>
+                            <th class="px-5 py-3 text-right">Biaya Servis</th>
+                            <th class="px-5 py-3 text-right">Margin Bersih</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr
+                            v-for="row in roiAnalytics.rows.slice(0, 10)"
+                            :key="row.id_unit"
+                            class="hover:bg-blue-50/40"
+                        >
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <div class="flex items-center gap-2">
+                                    <AssetCodeTag
+                                        :code="row.kode_aset"
+                                        :color-hex="row.kode_warna"
+                                    />
+                                    <span
+                                        class="text-xs font-medium text-slate-800"
+                                    >
+                                        {{ row.nama_barang }}
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="px-5 py-3 whitespace-nowrap">
+                                <StatusBadge :status="row.status_unit" />
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold text-emerald-700"
+                            >
+                                <CurrencyText :amount="row.pendapatan_sewa" />
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-semibold text-rose-700"
+                            >
+                                <CurrencyText :amount="row.biaya_servis" />
+                            </td>
+                            <td
+                                class="px-5 py-3 text-right font-bold"
+                                :class="
+                                    row.margin_bersih >= 0
+                                        ? 'text-blue-700'
+                                        : 'text-rose-700'
+                                "
+                            >
+                                <CurrencyText :amount="row.margin_bersih" />
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
